@@ -1,31 +1,61 @@
-# GitHub Crosby Child Issue
-
 Parent: #<parent-number>
 
 ## Outcome
 
-Describe the user or implementation outcome.
+<What this assignment delivers and why.>
 
 ## Acceptance Criteria
 
-- [ ] Criterion 1
-- [ ] Criterion 2
+- [ ] AC-01: <Observable behaviour> (Parent AC-01)
+
+## Review Context
+
+- Parent: #<parent-number>
+- Read the root `AGENTS.md` and independently follow its routing for this assignment. Reading a reference does not authorise modification.
+- Decisions and rationale: <Relevant settled choices, reuse and behaviour to preserve>
+- Non-goals: <Explicit exclusions>
+- References: <Required issue-specific references and any mandated paths and sections>
+- Risk: <Repository classification, reason, source and additional safeguards>
+- Required automated coverage: <Child AC IDs mapped to checks and expected evidence>
+
+## Dependencies
+
+- <#prerequisite or None>
 
 ## File Scope
 
-- `path/to/allowed/file-or-directory`
+- `path/to/authorised/directory/`
 
-## Verification
+## Crosby Locks
 
-- `command to run`
+- <Contended path or logical resource, or None>
 
 ## Guardrails
 
-- Do not modify out-of-scope files.
-- Report a blocked outcome when the contract cannot be satisfied safely.
+- Check required skills before starting. Report missing skills and affected checks; never silently substitute or waive them. Continue unaffected authorised work.
+- Deliver only the approved outcome. Preserve behaviour outside the authorised change.
+- Do not expand scope, reopen decisions or implement unrelated improvements without explicit human approval.
+- Report risks and additional findings to the controlling agent. Continue unaffected authorised work while awaiting decisions.
+- Do Not Touch: <Explicit write exclusions, or None>
+- <Assignment-specific constraints>
 
-## Worker Routing Labels
+## Verification
 
-- `model:<provider/model>` sets the worker model when it is available to Crosby.
-- `thinking:<off|minimal|low|medium|high|xhigh|max>` sets the Pi thinking level.
-- Missing or unavailable labels fall back safely to Crosby defaults.
+- <approved command>
+
+## Browser Acceptance
+
+Browser testing: <required | not applicable>
+
+Reason: <Concrete reason if not applicable; otherwise remove this line.>
+
+Testing instructions: <Approved setup, readiness, isolated fixtures, cleanup and side-effect restrictions>
+
+### PW-01: <Scenario>
+
+- Acceptance criteria: AC-01
+- Preconditions/test data: <Environment, state and synthetic test data>
+- User actions: <Ordered user interactions>
+- Expected outcomes: <Observable results>
+
+Report each scenario as passed, failed or blocked against the tested revision. Include reproduction steps and sanitised screenshots and relevant console/network evidence for failures. Test and report only; do not change code, committed tests or criteria.

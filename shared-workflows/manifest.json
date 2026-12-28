@@ -32,6 +32,7 @@
     },
     "agents": {},
     "templates": {
+      "pr-template": "shared-workflows/portable/templates/pr-template.md",
       "prd-template": "shared-workflows/portable/templates/prd-template.md",
       "issue-slice-template": "shared-workflows/portable/templates/issue-slice-template.md",
       "claude-code-project-template": "shared-workflows/portable/templates/claude-code-project-template.md"
@@ -43,5 +44,8 @@
   "notes": [
     "Portable content should remain model-agnostic.",
     "Tool-specific runtime behavior belongs in the tool-specific folders."
-  ]
+  ],
+  "references": {
+    "model-selection": "shared-workflows/references/model-selection.md"
+  }
 }
