@@ -113,12 +113,7 @@ The current portable set includes:
 
 The current portable templates include:
 
-- `prd-template`
-- `issue-slice-template`
-- `claude-code-project-template`
-
-The current portable templates include:
-
+- `pr-template` — GitHub pull request and verified delivery comment
 - `prd-template`
 - `issue-slice-template` — GitHub Crosby child issue contract
 - `claude-code-project-template`
