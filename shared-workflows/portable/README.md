@@ -5,9 +5,14 @@ Canonical, model-agnostic skills shared across tools and projects.
 ## Canonical Skills
 
 - `tdd`
-- `to-prd`
-- `to-issues`
+- `requirement`
+- `breakdown`
+- `pr`
+- `cleanup`
 - `grill-me`
+- `grill-with-docs`
+- `tester`
+- `regression`
 - `git-guardrails-claude-code`
 - `analyze`
 - `clarify`

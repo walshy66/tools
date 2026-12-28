@@ -1,25 +1,29 @@
 {
   "name": "shared-workflows",
-  "version": "1.0.2",
+  "version": "2.0.0",
   "sourceRepo": "https://github.com/walshy66/tools",
   "description": "Canonical shared workflows for Pi, Claude Code, and Codex.",
   "portable": {
     "skills": {
       "tdd": "shared-workflows/portable/skills/tdd/SKILL.md",
-      "to-prd": "shared-workflows/portable/skills/to-prd/SKILL.md",
-      "to-issues": "shared-workflows/portable/skills/to-issues/SKILL.md",
+      "requirement": "shared-workflows/portable/skills/requirement/SKILL.md",
+      "breakdown": "shared-workflows/portable/skills/breakdown/SKILL.md",
+      "pr": "shared-workflows/portable/skills/pr/SKILL.md",
+      "cleanup": "shared-workflows/portable/skills/cleanup/SKILL.md",
       "grill-me": "shared-workflows/portable/skills/grill-me/SKILL.md",
       "grill-with-docs": "shared-workflows/portable/skills/grill-with-docs/SKILL.md",
       "git-guardrails-claude-code": "shared-workflows/portable/skills/git-guardrails-claude-code/SKILL.md",
       "analyze": "shared-workflows/portable/skills/analyze/SKILL.md",
       "clarify": "shared-workflows/portable/skills/clarify/SKILL.md",
       "code-reviewer": "shared-workflows/portable/skills/code-reviewer/SKILL.md",
+      "tester": "shared-workflows/portable/skills/tester/SKILL.md",
       "design-reviewer": "shared-workflows/portable/skills/design-reviewer/SKILL.md",
       "design": "shared-workflows/portable/skills/design/SKILL.md",
       "handover": "shared-workflows/portable/skills/handover/SKILL.md",
       "handover-idea": "shared-workflows/portable/skills/handover-idea/SKILL.md",
       "implement": "shared-workflows/portable/skills/implement/SKILL.md",
       "ralph-loop": "shared-workflows/portable/skills/ralph-loop/SKILL.md",
+      "regression": "shared-workflows/portable/skills/regression/SKILL.md",
       "plan": "shared-workflows/portable/skills/plan/SKILL.md",
       "specify": "shared-workflows/portable/skills/specify/SKILL.md",
       "tasks": "shared-workflows/portable/skills/tasks/SKILL.md",
@@ -41,11 +45,11 @@
   "pi": {
     "extensions": "shared-workflows/pi/extensions/"
   },
+  "references": {
+    "model-selection": "shared-workflows/references/model-selection.md"
+  },
   "notes": [
     "Portable content should remain model-agnostic.",
     "Tool-specific runtime behavior belongs in the tool-specific folders."
-  ],
-  "references": {
-    "model-selection": "shared-workflows/references/model-selection.md"
-  }
+  ]
 }

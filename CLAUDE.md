@@ -53,7 +53,7 @@ Use the shared workflow skills when the task fits them. Common examples include:
 - TDD execution: `tdd`
 - feature implementation: `implement`
 - review / enforcement: `code-reviewer`
-- issue conversion: `to-prd`, `to-issues`
+- issue conversion: `requirement`, `breakdown`
 - guarded git operations: `git-guardrails-claude-code`
 
 If more than one workflow seems relevant, choose the smallest skill needed for the current step.
