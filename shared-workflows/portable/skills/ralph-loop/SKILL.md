@@ -177,8 +177,8 @@ Open a new window/context, then run:
 
 ## Relationship to Other Skills
 
-- Use `to-prd` to turn discussion into a durable brief.
-- Use `to-issues` to split the parent into thin execution slices.
+- Use `requirement` to publish the approved parent brief.
+- Use `breakdown` to publish approved, independently verifiable sub-issues.
 - Use `tdd` inside this skill as the execution discipline.
 - Use `code-reviewer` after implementation if a review pass is needed.
 

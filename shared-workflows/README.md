@@ -4,18 +4,19 @@ Canonical shared content for tools and agents. GitHub Issues are the execution s
 
 ## GitHub Crosby setup
 
-From a GitHub repository with `gh` authenticated, bootstrap the workflow labels:
+For existing installations, the legacy label bootstrap is shown below. Check compatibility before adopting the 2.0 contracts; this is not a label migration.
 
 ```bash
 ./scripts/bootstrap-github-labels.sh OWNER/REPO
 ```
 
-`to-issues` creates a parent issue and ordered child issues. Automated children use `type:child`, `status:ready-to-build`, `mode:afk`, and a work-type label. Each child body must include `Outcome`, `Acceptance Criteria`, `File Scope`, `Verification`, and `Guardrails` sections. `model:` and `thinking:` labels set worker launch preferences when valid; Crosby falls back safely when unavailable.
+## Version 2 delivery contract
 
+`grill-me` establishes shared understanding. `requirement` publishes the approved parent; `breakdown` publishes separately approved native sub-issues. Automated children use `type:child`, `status:ready-to-build`, `mode:afk`, `model:` and `thinking:`. No work-type selector or milestone is required.
 
-## Portable resources
+After human acceptance, only a direct human `/pr` invocation authorises documented delivery through a GitHub PR. See the [PR and delivery comment template](portable/templates/pr-template.md). Local branch and worktree cleanup requires a separate `/cleanup` invocation.
 
-See the [PR and delivery comment template](portable/templates/pr-template.md) and [model selection policy](references/model-selection.md).
+`breakdown` uses the [shared model selection policy](references/model-selection.md) to recommend models and reasoning effort.
 
 ## Manifest
 
@@ -24,8 +25,18 @@ See the [PR and delivery comment template](portable/templates/pr-template.md) an
 ## Canonical Portable Skills
 
 - `tdd`
-- `to-prd`
-- `to-issues`
+- `requirement`
+- `breakdown`
+- `pr`
+- `cleanup`
+- `tester`
+- `regression`
+- `wayfinder`
+- `prototype`
+- `research`
+- `domain-modeling`
+- `setup-matt-pocock-skills`
+- `grilling`
 - `grill-me`
 - `grill-with-docs`
 - `git-guardrails-claude-code`

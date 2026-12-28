@@ -93,8 +93,18 @@ After that, restart Pi and the extension commands should be available.
 The current portable set includes:
 
 - `tdd`
-- `to-prd`
-- `to-issues`
+- `requirement`
+- `breakdown`
+- `pr`
+- `cleanup`
+- `tester`
+- `regression`
+- `wayfinder`
+- `prototype`
+- `research`
+- `domain-modeling`
+- `setup-matt-pocock-skills`
+- `grilling`
 - `grill-me`
 - `grill-with-docs`
 - `git-guardrails-claude-code`

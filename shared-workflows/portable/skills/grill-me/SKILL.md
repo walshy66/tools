@@ -22,7 +22,6 @@ Interview the user relentlessly about a plan or design until shared understandin
 3. Resolve dependencies between decisions before moving on.
 4. For each question, provide your recommended answer.
 5. If a question can be answered by exploring the codebase, inspect the codebase instead of asking the user.
-6. This discovery/grilling skill may continue when work type is ambiguous; ask follow-up questions instead of hard-blocking.
 
 ## Workflow
 
@@ -40,7 +39,7 @@ Interview the user relentlessly about a plan or design until shared understandin
 - Find the highest-risk unknowns first
 - Decide what must be answered before lower-level choices matter
 - Base the first branch on the Linear issue description when one was provided
-- If a work-type selector is present, use it as context; if it is missing or ambiguous, continue and ask the user which work type applies
+- Treat any supplied work-type selector as optional context. Do not ask for one or infer requirements from its absence.
 
 ### 2) Ask one question
 - Ask a single focused question
