@@ -32,11 +32,17 @@ test('publication validates managed worktree/ref and rejects changed or malforme
  assert.notEqual(buildContractHash(invalid),buildContractHash(build));
  await assert.rejects(verifiedPublicationTarget({state:{build:invalid,registry},branch:'parent-branch',exec}),/contracts/);
 });
-test('parent repair fast-forwards retained child to combined parent without reset or rebase',async()=>{
- const calls=[];const revision='b'.repeat(40);
- const prepare=createParentRepairPreparation(async(_cmd,args,options)=>{calls.push(args);return {code:0,stdout:args[0]==='rev-parse'?revision:'',stderr:''};});
- const worktree=await prepare({worker:{taskWorktree:{path:'/child',branch:'child',baseSha:'old'}},parentWorktree:{path:'/parent'}});
- assert.equal(worktree.baseSha,revision);assert.deepEqual(calls.find(a=>a[0]==='merge'),['merge','--ff-only',revision]);assert(!calls.some(a=>a.includes('reset')||a.includes('rebase')));
+test('repair branch collision stops without force, reset, merge or rebase', async () => {
+  const calls = [], revision = 'b'.repeat(40);
+  const prepare = createParentRepairPreparation(async (_, args, { cwd }) => {
+    calls.push(args);
+    if (args[0] === 'branch') return { code: 0, stdout: cwd.slice(1) };
+    return { code: args[0] === 'switch' ? 1 : 0, stdout: args[0] === 'rev-parse' ? revision : '' };
+  });
+  await assert.rejects(prepare({ worker: { repairAttempts: 1, taskWorktree: { path: '/child', branch: 'child' } },
+    parentWorktree: { path: '/parent', branch: 'parent' }, revision }), /fresh repair branch/);
+  assert.deepEqual(calls.at(-1), ['switch', '--no-overwrite-ignore', '-c', 'child-repair-1-bbbbbbbbbbbb', revision]);
+  assert(!calls.some(args => ['reset', 'rebase', 'merge'].includes(args[0])));
 });
 test('Herdr verifier split passes required direction and keys use the current CLI',async()=>{
  const calls=[];const invoke=createHerdrCliInvoker({exec:async(_cmd,args)=>{calls.push(args);return {code:0,stdout:JSON.stringify({result:{pane:{pane_id:'p2',tab_id:'t1'},agent:{name:'reviewer',state:'working'}}})};}});

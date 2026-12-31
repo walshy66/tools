@@ -1,0 +1,76 @@
+<!doctype html><html lang="en-AU"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Crosby</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10151c;color:#eff4fb;font:16px/1.35 system-ui;font-variant-numeric:tabular-nums;padding:14px;overflow-wrap:anywhere}
+header,div,summary{display:flex;align-items:center;justify-content:space-between;gap:6px}header{font-weight:650}small,span{font-size:14px;color:#abbacc}strong{color:#70e3c0}section{background:#172c3f;margin:12px 0;padding:10px 12px;border-radius:9px}h2{font-size:13px;text-transform:uppercase;letter-spacing:1.3px;margin:0 0 4px}p{margin:4px 0 0}aside{display:flex;gap:2px;margin:10px 0 5px;flex-wrap:wrap}i{flex:1 1 2px;height:9px;border-radius:2px;background:#394654}.done{background:#60dcb2}.help{background:#ffbc61}.active{background:#67bcff}
+.ask{background:#32281c;color:#ffcb7f;padding:10px 12px;border-radius:9px;margin:12px 0}.ask summary{display:block;padding:0;color:inherit;font-size:16px}.ask p{color:#eff4fb}h2,time{color:#8dceff}time{font-size:15px}article{padding:0 3px}article h2{color:#b2bfd0}article div{border-bottom:1px solid #29333f;padding:8px 0;font-size:15px}article span{text-align:right;max-width:45%}summary{cursor:pointer;list-style:none;padding:12px 2px;color:#9fb4c6;font-size:14px}summary:after{content:'＋';float:right}details[open] summary:after{content:'−'}details p{font-size:15px;color:#b7c5d6;padding-bottom:6px}#offline{color:#ffbc61}
+section>b a{font-size:inherit}nav{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px}a{color:#96d4ff;font-size:14px;text-underline-offset:3px}a:hover,a:focus-visible{color:white}.ask summary{position:relative;padding-right:20px}.ask summary:after{position:absolute;top:0;right:0}article section{min-width:0;background:none;margin:0;padding:0}article span{flex-shrink:0}
+@media(max-width:420px){body{padding:10px}article div{flex-direction:column;align-items:start}article span{max-width:none;text-align:left}}
+</style><div id="offline" role="status">Connecting…</div><main></main>
+<script>
+const main=document.querySelector('main'), offline=document.querySelector('#offline');
+function add(parent,tag,text,cls){
+  const node=document.createElement(tag);
+  if(text!=null) node.textContent=text;
+  if(cls) node.className=cls;
+  parent.append(node);return node;
+}
+function sessions(parent,links){
+  if(!links)return;
+  const nav=add(parent,'nav');
+  for(const [role,url] of Object.entries(links))add(nav,'a',role).href=url;
+}
+function tick(){for(const t of main.querySelectorAll('time')){
+  const n=Math.max(0,Math.floor((Date.now()-Number(t.dataset.start))/1000));
+  t.textContent=Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
+}}
+let previousPreflight;
+function render(s){
+  const opened=new Set([...main.querySelectorAll('details[open]')].map(e=>e.id));
+  const scroll=scrollY;
+  main.replaceChildren();
+  add(main,'header',s.title);
+  if(s.controller)sessions(main,{'Crosby session':s.controller,...s.sessions});
+  const bar=add(main,'aside');
+  for(const task of s.items) add(bar,'i',null,task.state).title=task.key+' '+task.title+' · '+task.state;
+  if(s.items.length){const count=add(main,'div');add(count,'strong',s.done+' / '+s.items.length+' complete');add(count,'small',Math.floor(100*s.done/s.items.length)+'%')}
+  function preflight(){
+    const box=add(main,'details');box.id='checks';box.open=s.preflight.state!=='passed'||(previousPreflight==='passed'&&opened.has(box.id));
+    previousPreflight=s.preflight.state;
+    add(box,'summary',(s.preflight.state==='passed'?'✓ ':'')+'Preflight '+s.preflight.state);
+    for(const check of s.preflight.checks)add(box,'p',check);
+  }
+  if(s.preflight.state!=='passed')preflight();
+  if(s.message&&!s.preflight.checks.includes(s.message))add(main,'p',s.message);
+  for(const item of s.items.filter(i=>i.state==='help')){
+    const card=add(main,'details',null,'ask');card.id=item.id;card.open=opened.has(card.id);
+    const summary=add(card,'summary','Assistance required · '+item.key);add(summary,'p',item.action||item.title);
+    sessions(card,item.sessions);
+    add(card,'b',item.title);add(card,'p','Reply in the controlling Crosby conversation with '+item.key+' and your decision. Opening this card does not approve anything.');
+  }
+  for(const item of s.items.filter(i=>i.state==='active')){
+    const box=add(main,'section'), line=add(box,'div');add(line,'h2','Currently executing');add(line,'time').dataset.start=item.started;
+    const title=item.key+' '+item.title;
+    if(item.activeUrl)add(add(box,'b'),'a',title).href=item.activeUrl;
+    else add(box,'b',title);
+    add(box,'p',item.stage);
+    add(box,'small',[item.model,item.thinking,'Repairs '+item.repairs+'/3'].filter(Boolean).join(' · '));
+    sessions(box,item.sessions);
+  }
+  const waiting=s.items.filter(i=>i.state==='waiting');
+  if(waiting.length){const list=add(main,'article');add(list,'h2','Waiting · '+waiting.length);
+    for(const item of waiting){const row=add(list,'div');const title=add(row,'section',item.key+' '+item.title);sessions(title,item.sessions);add(row,item.reason==='Ready'?'strong':'span',item.reason)}
+  }
+  const done=s.items.filter(i=>i.state==='done'&&i.sessions);
+  if(done.length){
+    const history=add(main,'details');history.id='history';history.open=opened.has(history.id);
+    add(history,'summary','Completed sessions · '+done.length);
+    for(const item of done){add(history,'p',item.key+' '+item.title);sessions(history,item.sessions)}
+  }
+  if(s.preflight.state==='passed')preflight();
+  tick();scrollTo(0,scroll);
+}
+const stream=new EventSource('events');
+stream.onmessage=e=>{offline.textContent='';render(JSON.parse(e.data))};
+stream.onerror=()=>{offline.textContent='Disconnected · last known state'};
+setInterval(()=>{if(!offline.textContent)tick()},1000);
+</script></html>

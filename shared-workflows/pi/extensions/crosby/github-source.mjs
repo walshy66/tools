@@ -4,6 +4,7 @@ const STATUS_LABELS = [
   "status:ready-to-build",
   "status:building",
   "status:review",
+  "status:test",
 ];
 
 function text(value) {
@@ -66,6 +67,7 @@ export function statusFromIssue(issue) {
   if (labels.includes("status:building")) return "Building";
   if (labels.includes("status:execute")) return "Execute";
   if (labels.includes("status:ready-to-build")) return "Ready to Build";
+  if (labels.includes('status:test')) return 'TEST';
   if (labels.includes("status:review")) return "Review";
   if (labels.includes("status:ready")) return "Ready";
   return "Unknown";
@@ -74,7 +76,7 @@ export function statusFromIssue(issue) {
 export function statusType(status) {
   if (status === "Done") return "completed";
   if (["Building", "Execute"].includes(status)) return "started";
-  if (status === "Review") return "review";
+  if (status === 'Review' || status === 'TEST') return 'review';
   return "unstarted";
 }
 
@@ -130,6 +132,7 @@ export function targetLabelState(state) {
     case "build": return { add: "status:building", close: false };
     case "review":
     case "in review": return { add: "status:review", close: false };
+    case 'test': return { add: 'status:test', close: false };
     case "ready to build": return { add: "status:ready-to-build", close: false };
     case "ready": return { add: "status:ready", close: false };
     case "execute": return { add: "status:execute", close: false };

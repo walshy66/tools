@@ -144,13 +144,16 @@ export async function listAllWorkers(root) {
 
 async function staleLock(lockPath, staleLockMs) {
   try {
-    const payload = JSON.parse(await readFile(lockPath, "utf8"));
-    const createdAt = Date.parse(payload?.createdAt);
-    if (Number.isFinite(createdAt)) return Date.now() - createdAt > staleLockMs;
-    return Date.now() - (await stat(lockPath)).mtimeMs > staleLockMs;
+    const contents = await readFile(lockPath, 'utf8');
+    // Exclusive creation precedes writing the owner data. A partial record is not a stale lock.
+    let createdAt;
+    try { createdAt = Date.parse(JSON.parse(contents)?.createdAt); }
+    catch { /* Use the file's age for incomplete metadata. */ }
+    const timestamp = Number.isFinite(createdAt) ? createdAt : (await stat(lockPath)).mtimeMs;
+    return Date.now() - timestamp > staleLockMs;
   } catch (error) {
-    if (error?.code === "ENOENT") return false;
-    return true;
+    if (error?.code === 'ENOENT') return false;
+    throw error;
   }
 }
 
@@ -160,8 +163,11 @@ async function acquireLock(store) {
   while (true) {
     try {
       const handle = await open(store.lockPath, "wx");
-      await handle.writeFile(JSON.stringify({ pid: process.pid, createdAt: new Date().toISOString() }));
-      await handle.close();
+      try {
+        await handle.writeFile(JSON.stringify({ pid: process.pid, createdAt: new Date().toISOString() }));
+      } finally {
+        await handle.close();
+      }
       return;
     } catch (error) {
       if (error?.code !== "EEXIST") registryError(`Could not acquire registry lock at ${store.lockPath}.`);

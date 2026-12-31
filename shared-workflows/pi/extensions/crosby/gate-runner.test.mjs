@@ -1,6 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runTaskGates } from './gate-runner.mjs';
+test('missing Red/Green or required repair responses block before independent verification', async () => {
+  const input = { task: { ...task, guardrails: 'Use the `tdd` skill when implementing or modifying executable behaviour.' },
+    report: { changes: { commit: 'head' } }, worker: { pendingFindings: { findings: [{ id: 'R-01' }] } },
+    stage: async () => ({ outcome: 'passed', revision: 'head' }) };
+  assert.match((await runTaskGates(input)).summary, /Red/);
+  input.report.nonExecutableReason = 'Documentation-only correction';
+  assert.match((await runTaskGates(input)).summary, /R-01/);
+  input.report.responses = [{ id: 'R-01', correction: 'Fixed example', verification: 'Checked against spec' }];
+  assert.equal((await runTaskGates(input)).outcome, 'passed');
+});
+
 test('scope or requirement decisions do not trigger an automatic repair', async () => {
   const result = await runTaskGates({task, stage: async () => ({outcome:'changes-required',summary:'Requires scope expansion',repairable:false})});
   assert.equal(result.outcome,'blocked');

@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { formatBuildProgress, parseBuildCommandArgs, runBuild, summarizeBuildProgress } from "./build-runner.mjs";
+import { createNativeActions } from './native-actions.mjs';
 import { contractHash } from "./quality-gates.mjs";
 import { createRegistryStore, readRegistry, updateRegistry } from "./registry.mjs";
 
@@ -118,6 +119,7 @@ test("runs tasks strictly in authored order and requires explicit complete repor
     launchWorker: async ({ task, prompt, modelSelection }) => {
       assert.equal((await readRegistry(expectedStore)).currentTask, null, "progress tracking must not claim the queue gate");
       assert.match(prompt, /Read the complete task contract from .*tasks\.md/);
+      assert.match(prompt, /operator explicitly approved \.codex\/AGENTS\.md as the governing repository instructions/);
       assert.match(prompt, /complete allowed file scope is: src\/(first|second)\.mjs/);
       assert.match(prompt, /submit a blocked report naming the missing path/);
       assert.doesNotMatch(prompt, /First works\.|Second works\./);
@@ -135,6 +137,7 @@ test("runs tasks strictly in authored order and requires explicit complete repor
     agent: "supervisor",
     registryRoot: storeRoot,
     adapters: {
+      preflight: async ({ build }) => { build.governingInstructions = '.codex/AGENTS.md'; return { blockers: {}, checkTask: async () => null }; },
       createManagedRepository: async () => ({ barePath: "/bare", worktreeRoot: "/work", sourceHead: "source-head" }),
       createParentWorktree: async ({ baseRef }) => {
         assert.equal(baseRef, "source-head");
@@ -304,6 +307,167 @@ async function fixture(markdown = tasks.split("\n## task-002")[0]) {
   return { options, calls };
 }
 
+test('global preflight failure stops before managed checkout creation or assignment claims', async () => {
+  const { options, calls } = await fixture();
+  options.adapters.preflight = async () => { throw new Error('Missing AGENTS.md'); };
+  options.adapters.createManagedRepository = async () => { calls.push('checkout'); return {}; };
+  options.adapters.onTaskStarting = async () => calls.push('claim');
+  await assert.rejects(runBuild(options), /Missing AGENTS.md/);
+  assert.deepEqual(calls, []);
+});
+
+test('a local preflight blocker prevents claims and worktrees but allows independent work', async () => {
+  const { options, calls } = await fixture(tasks.replace('**Dependencies**: task-001', '**Dependencies**: none'));
+  options.adapters.preflight = async () => ({ checkTask: async task => task.id === 'task-001' ? 'Missing playwright-cli' : null });
+  options.adapters.onTaskStarting = async ({ task }) => calls.push(`claim:${task.id}`);
+  const result = await runBuild(options);
+  assert.deepEqual(calls, ['claim:task-002', 'launch:task-002', 'integrate:task-002']);
+  assert.match(result.blockers[0].summary, /playwright-cli/);
+  assert.equal((await readRegistry(result.registry)).workers['task-001'], undefined);
+});
+
+test('unavailable model selection does not claim the affected child or stop independent work', async () => {
+  const { options, calls } = await fixture(tasks.replace('**Dependencies**: task-001', '**Dependencies**: none'));
+  options.adapters.selectTaskModel = async ({ task }) => {
+    if (task.id === 'task-001') throw new Error('No eligible model for required effort.');
+    return { model: 'test/model', thinking: 'medium', source: 'orchestrator' };
+  };
+  options.adapters.onTaskStarting = async ({ task }) => calls.push(`claim:${task.id}`);
+  const result = await runBuild(options);
+  assert.match(result.blockers[0].summary, /eligible model/);
+  assert.deepEqual(calls, ['claim:task-002', 'launch:task-002', 'integrate:task-002']);
+});
+
+test('final regression runs once against integrated parent without launching a second builder or integrating a dummy commit', async () => {
+  const guardrail = '- Use the `regression` skill to verify the integrated parent. Verification only: do not modify the implementation, committed tests or acceptance criteria.';
+  const markdown = tasks.replace('  - `src/second.mjs`', '').replace('Implement second.\n### Guardrails\nStay scoped.', `Verify only.\n### Guardrails\n${guardrail}`);
+  const { options, calls } = await fixture(markdown);
+  options.adapters.verifyParent = async ({ regression, parentWorktree }) => {
+    calls.push(`regression:${regression.id}:${parentWorktree.path}`);
+    return { outcome: 'passed', revision: 'verified', summary: 'Approved', reports: [] };
+  };
+  options.adapters.onTaskIntegrated = async ({ task }) => calls.push(`done:${task.id}`);
+  const result = await runBuild(options);
+  assert.equal(result.readyForReview, true);
+  assert.deepEqual(calls, ['launch:task-001', 'integrate:task-001', 'done:task-001', 'regression:task-002:/parent', 'done:task-002']);
+  assert.equal(result.completed.length, 2);
+});
+
+test('shutdown keeps a dispatched builder; resuming consumes its notification without launching again', async () => {
+  const { options, calls } = await fixture();
+  const controller = new AbortController();
+  const sent = Promise.withResolvers();
+  const first = createNativeActions({ signal: controller.signal, publish: async action => {
+    await first.dispatched({ requestId: action.requestId, taskId: 'existing-run', threadId: 'existing-worker' });
+    sent.resolve();
+  } });
+  Object.assign(options.adapters, first.adapters, { onTaskReview: async () => calls.push('unexpected-review') });
+  const interrupted = runBuild(options);
+  await sent.promise;
+  controller.abort();
+  await assert.rejects(interrupted, { name: 'AbortError' });
+  const resumed = createNativeActions({ publish: async () => assert.fail('must not launch a second builder'),
+    reconnect: async retained => {
+      calls.push(`reattach:${retained.taskId}`);
+      await resumed.completed({ threadId: retained.threadId, taskId: retained.taskId, actualModel: 'test/model', actualThinking: 'medium',
+        report: { outcome: 'complete', taskOutcome: 'done', summary: 'complete', changes: { paths: ['src/first.mjs'], commit: 'head' },
+          verification: [{ command: 'node --test first', result: 'passed' }], risks: [] } });
+    } });
+  Object.assign(options.adapters, resumed.adapters);
+  const result = await runBuild({ ...options, resume: true });
+  assert.equal(result.readyForReview, true, JSON.stringify(result.blockers));
+  assert.deepEqual(calls, ['reattach:existing-run', 'integrate:task-001']);
+});
+
+test('ordinary invocation reconnects an interrupted repair without spending another attempt', async () => {
+  const { options, calls } = await fixture();
+  let verified = 0;
+  options.adapters.verifyTask = async ({ task }) => ++verified === 1
+    ? { outcome: 'changes-required', summary: 'R-01' } : { outcome: 'passed', contractHash: contractHash(task) };
+  const controller = new AbortController();
+  const report = { outcome: 'complete', taskOutcome: 'done', summary: 'done', changes: { paths: ['src/first.mjs'], commit: 'head' }, verification: [{ command: 'node --test first', result: 'passed' }], risks: [] };
+  const finish = (actions, taskId) => actions.completed({ taskId, threadId: 'original', report, actualModel: 'test/model', actualThinking: 'medium' });
+  const first = createNativeActions({ signal: controller.signal, publish: async action => {
+    calls.push(action.role);
+    await first.dispatched({ requestId: action.requestId, threadId: 'original', taskId: action.role });
+    if (action.role === 'repair') controller.abort();
+    else await finish(first, action.role);
+  } });
+  Object.assign(options.adapters, first.adapters);
+  await assert.rejects(runBuild(options), { name: 'AbortError' });
+  const resumed = createNativeActions({ publish: () => assert.fail('duplicate dispatch'), reconnect: async action => {
+    calls.push(`reconnected:${action.role}`);
+    await finish(resumed, action.taskId);
+  } });
+  Object.assign(options.adapters, resumed.adapters);
+  const result = await runBuild(options);
+  assert.equal(result.readyForReview, true, JSON.stringify(result.blockers));
+  assert.equal((await readRegistry(result.registry)).workers['task-001'].repairAttempts, 1);
+  assert.deepEqual(calls, ['build', 'repair', 'reconnected:repair', 'integrate:task-001']);
+});
+
+test('restart after native parent repair completion reruns child and integrated gates without repeating the repair',async()=>{
+  const {options,calls}=await fixture();
+  const native=createNativeActions({publish:async action=>{
+    calls.push(action.role);
+    const ids={threadId:'original',taskId:action.role};
+    await native.dispatched({...ids,requestId:action.requestId});
+    const report={outcome:'complete',taskOutcome:'done',summary:'done',changes:{paths:['src/first.mjs'],commit:action.role==='build'?'a'.repeat(40):'b'.repeat(40)},verification:[{command:'node --test first',result:'passed'}],risks:[]};
+    await native.completed({...ids,actualModel:'test/model',actualThinking:'medium',report});
+  }});
+  let checks=0;
+  Object.assign(options.adapters,native.adapters,{
+    verifyTask:async({task,report})=>{calls.push('review:'+report.changes.commit[0]);return {outcome:'passed',contractHash:contractHash(task)}},
+    verifyParent:async()=>{calls.push('regression');return ++checks===1?{outcome:'changes-required',repairable:true,repairTaskId:'task-001',revision:'parent',summary:'R-01'}:{outcome:'passed'}},
+    prepareParentRepair:async({worker,revision})=>({...worker.taskWorktree,branch:'repair-1',baseSha:revision}),
+    waitForReport:async({worker})=>{if(worker.report.changes.commit.startsWith('b'))throw new DOMException('shutdown','AbortError');return worker.report},
+  });
+  await assert.rejects(runBuild(options),{name:'AbortError'});
+  const result=await runBuild({...options,resume:true});
+  assert.equal(result.readyForReview,true,JSON.stringify(result.blockers));
+  assert.equal((await readRegistry(result.registry)).workers['task-001'].repairAttempts,1);
+  assert.deepEqual(calls,['build','review:a','integrate:task-001','regression','repair','review:b','integrate:task-001','regression']);
+});
+
+test('resume cannot use a retained completion against changed acceptance criteria',async()=>{
+  const {options,calls}=await fixture();
+  options.adapters.verifyTask=async()=>({outcome:'blocked',summary:'interrupted'});
+  const first=await runBuild(options);
+  await updateRegistry(first.registry,state=>{state.workers['task-001'].completionContractHash='previous-contract';return state});
+  options.adapters.verifyTask=async({task})=>({outcome:'passed',contractHash:contractHash(task)});
+  const result=await runBuild({...options,resume:true});
+  assert.match(result.blockers[0]?.summary??'',/completion contract changed/i);
+  assert.deepEqual(calls,['launch:task-001']);
+});
+
+test('native notifications drive the shared builder, review, original repair and fresh review loop', async () => {
+  const { options, calls } = await fixture();
+  const actions = [];
+  const native = createNativeActions({ publish: async action => {
+    actions.push(action);
+    const i = actions.length;
+    const threadId = action.threadId ?? `thread-${i}`;
+    await native.dispatched({ requestId: action.requestId, threadId, taskId: `run-${i}` });
+    const report = action.role === 'review'
+      ? i === 2 ? { outcome: 'changes-required', summary: 'R-01', repairable: true } : { outcome: 'passed', revision: 'head' }
+      : { outcome: 'complete', taskOutcome: 'done', summary: 'done', changes: { paths: ['src/first.mjs'], commit: 'head' }, verification: [{ command: 'node --test first', result: 'passed' }], risks: [] };
+    const result = { threadId, taskId: `run-${i}`, report, actualModel: action.modelSelection.model, actualThinking: action.modelSelection.thinking };
+    await assert.rejects(native.completed({ ...result, taskId: 'stale' }), /mismatch/);
+    await native.completed(result);
+    await assert.rejects(native.completed(result), /mismatch/);
+  } });
+  Object.assign(options.adapters, native.adapters, {
+    createHerdrSupervisor: () => assert.fail('must not start Herdr'),
+    verifyTask: async input => native.request({ ...input, role: 'review', instructions: 'Inspect changes', modelSelection: input.worker.modelSelection }),
+  });
+  await runBuild(options);
+  assert.deepEqual(actions.map(a => a.role), ['build', 'review', 'repair', 'review']);
+  assert.equal(actions[2].threadId, 'thread-1');
+  assert.match(actions[2].instructions, /R-01/);
+  assert.equal(actions[3].threadId, undefined);
+  assert.deepEqual(calls, ['integrate:task-001']);
+});
+
 test('resume retries failed GitHub finalization without rebuilding or reintegrating the child', async () => {
   const {options,calls}=await fixture();let attempts=0;
   options.adapters.onTaskIntegrated=async()=>{if(attempts++===0)throw new Error('GitHub unavailable');};
@@ -455,6 +619,21 @@ test("integration errors return actionable blockers while independent work conti
   assert.match(result.blockers[0].summary, /Conflict/);
 });
 
+test('a queued decision yields only after integration, and priority never outruns prerequisites', async () => {
+  const {options,calls}=await fixture();
+  let pending=false;
+  options.adapters.priorityTasks=['task-002'];
+  options.adapters.refreshRequested=()=>pending;
+  options.adapters.onTaskStarting=async()=>{pending=true;};
+  const result=await runBuild(options);
+  assert.equal(result.refresh,true);
+  assert.deepEqual(calls.filter(call=>call.startsWith('integrate:')),['integrate:task-001']);
+  const next=await fixture(tasks.replace('**Dependencies**: task-001','**Dependencies**: none'));
+  next.options.adapters.priorityTasks=['task-002'];
+  await runBuild(next.options);
+  assert.deepEqual(next.calls.filter(call=>call.startsWith('integrate:')),['integrate:task-002','integrate:task-001']);
+});
+
 test("launch interruption is actionable and does not stop independent tasks", async () => {
   const { options, calls } = await fixture(tasks.replace("**Dependencies**: task-001", "**Dependencies**: none"));
   options.adapters.createHerdrSupervisor = () => ({ ensureSupervisor: async () => {}, launchWorker: async ({ task }) => { if (task.id === "task-001") throw new Error("Disconnected"); return { agent: task.id }; } });
@@ -598,16 +777,17 @@ test("attributable parent repair prepares retained child and reruns child and pa
   const { options, calls } = await fixture(tasks);
   let parentChecks = 0;
   options.adapters.verifyParent = async () => ++parentChecks === 1
-    ? { outcome: "changes-required", repairable: true, repairTaskId: "task-001", summary: "Parent regression", reports: [{ stage: "parent" }] }
+    ? { outcome: "changes-required", repairable: true, repairTaskId: "task-001", summary: "Parent regression", revision: 'synced-parent', reports: [{ stage: "parent" }] }
     : { outcome: "passed" };
-  options.adapters.prepareParentRepair = async ({ task, worker, parentWorktree, store }) => {
+  options.adapters.prepareParentRepair = async ({ task, worker, parentWorktree, revision }) => {
+    assert.equal(revision, 'synced-parent');
     assert.equal(task.id, "task-001");
     assert.equal(parentWorktree.path, "/parent");
     assert.equal(worker.repairAttempts, 1);
     assert.equal(worker.gates, null);
     assert.equal(worker.completionReport, null);
     calls.push("prepare");
-    return { ...worker.taskWorktree, baseSha: "synced-parent" };
+    return { ...worker.taskWorktree, branch: 'fresh-repair', baseSha: revision };
   };
   options.adapters.repairTask = async ({ taskWorktree, findings, worker, store }) => {
     const persisted = (await readRegistry(store)).workers["task-001"];
@@ -615,13 +795,15 @@ test("attributable parent repair prepares retained child and reruns child and pa
     assert.equal(persisted.completionReport, null);
     assert.equal(persisted.gates, null);
     assert.equal(taskWorktree.baseSha, "synced-parent");
+    assert.equal(taskWorktree.branch, 'fresh-repair');
+    assert.equal(persisted.previousWorktrees[0].branch, 'task-001-base');
     assert.match(findings.summary, /Parent regression/);
     calls.push("repair");
     return worker;
   };
   options.adapters.verifyTask = async ({ task }) => { calls.push(`verify:${task.id}`); return { outcome: "passed", contractHash: contractHash(task) }; };
   const result = await runBuild(options);
-  assert.equal(result.readyForReview, true);
+  assert.equal(result.readyForReview, true, JSON.stringify(result.blockers));
   assert.equal(parentChecks, 2);
   assert.deepEqual(calls, ["launch:task-001", "verify:task-001", "integrate:task-001", "launch:task-002", "verify:task-002", "integrate:task-002", "prepare", "repair", "verify:task-001", "integrate:task-001"]);
   assert.equal((await readRegistry(result.registry)).workers["task-001"].repairAttempts, 1);
@@ -633,8 +815,8 @@ test("parent and child failures share the same durable three-repair budget", asy
   options.adapters.verifyTask = async ({ task }) => ++childChecks === 1
     ? { outcome: "changes-required", summary: "Child finding" }
     : { outcome: "passed", contractHash: contractHash(task) };
-  options.adapters.verifyParent = async () => ({ outcome: "changes-required", repairable: true, repairTaskId: "task-001", summary: "Parent finding" });
-  options.adapters.prepareParentRepair = async () => { preparations++; };
+  options.adapters.verifyParent = async () => ({ outcome: "changes-required", repairable: true, repairTaskId: "task-001", summary: "Parent finding", revision: 'integrated' });
+  options.adapters.prepareParentRepair = async ({ worker, revision }) => ({ ...worker.taskWorktree, baseSha: revision, branch: `repair-${++preparations}` });
   const result = await runBuild(options);
   assert.equal(result.readyForReview, false);
   assert.equal(preparations, 2);
@@ -643,6 +825,30 @@ test("parent and child failures share the same durable three-repair budget", asy
   assert.match(result.blockers[0].requiredHumanAction, /limit/);
   await runBuild({ ...options, resume: true });
   assert.equal(preparations, 2);
+});
+
+test('resume reconciles a prepared parent repair branch once and reruns both gates',async()=>{
+  const {options,calls}=await fixture();
+  const revision='c'.repeat(40);
+  let checks=0,prepared;
+  options.adapters.verifyParent=async()=>++checks===1?{outcome:'changes-required',repairable:true,repairTaskId:'task-001',summary:'G-01',revision}:{outcome:'passed'};
+  options.adapters.prepareParentRepair=async({worker,recover})=>{
+    if(recover){calls.push('reconcile');return prepared}
+    prepared={...worker.taskWorktree,branch:'repair-1',baseSha:revision};
+    throw new Error('lost acknowledgement after switch');
+  };
+  options.adapters.repairTask=async({worker,taskWorktree})=>{
+    assert.equal(worker.repairAttempts,1);assert.equal(worker.lifecycle,'repairing');
+    assert.deepEqual(taskWorktree,prepared);calls.push('repair');return worker;
+  };
+  const first=await runBuild(options);
+  assert.equal(first.readyForReview,false);
+  calls.length=0;
+  options.adapters.verifyTask=async({task})=>{calls.push('verify');return {outcome:'passed',contractHash:contractHash(task)}};
+  const result=await runBuild({...options,resume:true});
+  assert.equal(result.readyForReview,true,JSON.stringify(result.blockers));
+  assert.deepEqual(calls,['reconcile','repair','verify','integrate:task-001']);
+  assert.equal(checks,2);
 });
 
 test("failed parent preparation cannot resume builder before safe recovery", async () => {
@@ -690,9 +896,9 @@ test("closed child parent repair is explicitly marked and guides only with clear
     "task-001": { ...registry.workers["task-001"], agent: "builder" } } }));
   let checks = 0, starts = 0, guides = 0;
   options.adapters.verifyParent = async () => ++checks === 1
-    ? { outcome: "changes-required", repairable: true, repairTaskId: "task-001", summary: "Repair closed child" }
+    ? { outcome: "changes-required", repairable: true, repairTaskId: "task-001", summary: "Repair closed child", revision: 'parent-now' }
     : { outcome: "passed" };
-  options.adapters.prepareParentRepair = async ({ worker }) => ({ ...worker.taskWorktree, baseSha: "parent-now" });
+  options.adapters.prepareParentRepair = async ({ worker }) => ({ ...worker.taskWorktree, branch: 'fresh-repair', baseSha: 'parent-now' });
   options.adapters.onTaskStarting = async ({ task, registry }) => {
     assert.equal(task.sourceState, "Done");
     assert.equal(registry.workers[task.id].parentRepairPending, true);

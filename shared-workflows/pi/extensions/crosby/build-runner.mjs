@@ -4,7 +4,7 @@ import { parseBuildTaskList } from "./task-list.mjs";
 import { createRegistryStore, readRegistry, updateRegistry } from "./registry.mjs";
 import { createManagedRepository, createParentWorktree, createTaskWorktree, readWorktreeHead } from "./managed-git.mjs";
 import { createHerdrSupervisor } from "./supervisor.mjs";
-import { contractHash } from "./quality-gates.mjs";
+import { buildContractHash, contractHash } from "./quality-gates.mjs";
 import { acquireRunLease } from './run-lease.mjs';
 import { resolveRegistrySpace } from './registry-discovery.mjs';
 
@@ -89,10 +89,13 @@ function taskPrompt(build, task) {
     `Your complete allowed file scope is: ${task.fileScope.join(", ")}. Do not edit or commit any other path.`,
     "If acceptance requires an out-of-scope path, submit a blocked report naming the missing path instead of changing it.",
     "Read the applicable AGENTS.md chain before editing and work only in the assigned worktree.",
+    ...(build.governingInstructions ? [`The operator explicitly approved ${build.governingInstructions} as the governing repository instructions because root AGENTS.md is absent. Read and follow this file; do not search above the checkout.`] : []),
     "Before reporting, compare the complete task diff with the declared file scope and run every declared verification command; do not report skipped required checks as complete.",
     "Stage all completed work with git add and create at least one commit whose message references the task ID before reporting complete.",
     "Verify git status --porcelain is empty before reporting complete and include the commit hash in the completion report.",
     "If you cannot commit the work or leave the worktree clean, submit a blocked report requiring human review instead of reporting complete.",
+    'For executable changes provide tdd entries {criterion,test,command,red,green,revision}. Give original observed Red and Green evidence with tested states; revision must equal the final commit. Otherwise give nonExecutableReason. Never reconstruct evidence.',
+    'For repairs supply responses [{id,correction,verification}] for every finding. Preserve the original IDs. Do not include secrets or transcripts.',
     "When finished, submit exactly one explicit crosby_worker_report terminal report. Do not report completion from idle state.",
   ].join("\n");
 }
@@ -142,9 +145,9 @@ export async function readBuildStatus({ buildFolder, sourcePath, workspace, regi
  * Legacy external Done (no worker execution evidence) additionally requires
  * worker.externalCompletion={confirmed:true, recordedBy, recordedAt, reason}.
  * Parent changes-required is auto-routed only with repairable:true and a valid
- * repairTaskId. prepareParentRepair({task, worker, parentWorktree, store}) must
- * safely sync the retained child and return {path, branch, baseSha}; the runner
- * validates the retained identity and persists it as worker.taskWorktree.
+ * repairTaskId. prepareParentRepair({task, worker, parentWorktree, store, revision})
+ * creates a fresh branch at the failed parent revision in the retained checkout.
+ * Keep the previous branch and worktree metadata for recovery.
  * A void result uses an identity already persisted by the adapter. Throw or
  * return a non-passed outcome to block. Its worker
  * already has the shared attempt consumed and report/completionReport/gates
@@ -187,6 +190,7 @@ async function runBuildWithLease({ buildFolder, sourcePath, workspace, pane, age
     parentBranch: build.parentBranch,
     spaceId,
   });
+  const preflight = await adapters.preflight?.({ build, source, identity, registry: await readRegistry(store) });
   const managed = await ops.createManagedRepository({ root, sourcePath: source, repositoryIdentity: identity });
   const parent = await ops.createParentWorktree({
     managedRepository: managed,
@@ -195,8 +199,8 @@ async function runBuildWithLease({ buildFolder, sourcePath, workspace, pane, age
     baseRef: managed.sourceHead ?? undefined,
   });
   await updateRegistry(store, (registry) => ({ ...registry, parentWorktree: parent }));
-  const supervisor = ops.createHerdrSupervisor({ client: adapters.herdrClient, store, emitLifecycle: adapters.emitLifecycle });
-  if (!supervisor || typeof supervisor.ensureSupervisor !== "function") throw new BuildRunnerError("A Herdr supervisor adapter is required.");
+  const supervisor = ops.createSupervisor ? ops.createSupervisor({ store }) : ops.createHerdrSupervisor({ client: adapters.herdrClient, store, emitLifecycle: adapters.emitLifecycle });
+  if (!supervisor || typeof supervisor.ensureSupervisor !== "function") throw new BuildRunnerError("A supervisor adapter is required.");
   await supervisor.ensureSupervisor({ workspace, pane, agent });
   const initialRegistry = await updateRegistry(store, (registry) => ({
     ...registry,
@@ -242,6 +246,7 @@ async function runBuildWithLease({ buildFolder, sourcePath, workspace, pane, age
         if (!["passed", "changes-required", "blocked"].includes(result?.outcome)) throw new Error(`Invalid ${name} outcome.`);
         return result;
       } catch (error) {
+        if (error.name === 'AbortError') throw error;
         return { outcome: "blocked", summary: error.message, requiredHumanAction: `Inspect ${name} evidence and explicitly resume.`, reports: [] };
       }
     }
@@ -254,10 +259,40 @@ async function runBuildWithLease({ buildFolder, sourcePath, workspace, pane, age
         return { outcome: "blocked", summary: String(error.message ?? error), requiredHumanAction: "Resolve retained gate agents before resuming." };
       }
     }
-    for (const task of build.tasks) {
+    async function prepareRepair(task, worker, recover) {
+      const findings = worker.pendingFindings;
+      if (!worker.parentRepairPending || worker.repairBuildHash !== buildContractHash(build) || findings?.repairTaskId !== task.id || !findings.repairable) {
+        throw new Error('Parent repair reservation or contract changed.');
+      }
+      const taskWorktree = await adapters.prepareParentRepair({task,worker,parentWorktree:parent,store,revision:findings.revision,recover});
+      if (taskWorktree?.outcome && taskWorktree.outcome !== 'passed') throw new Error(taskWorktree.summary || 'Parent repair preparation blocked.');
+      const previousWorktrees = [...(worker.previousWorktrees ?? []), worker.taskWorktree];
+      if (!validTaskWorktree(taskWorktree) || taskWorktree.path !== worker.taskWorktree.path || taskWorktree.baseSha !== findings.revision ||
+          taskWorktree.branch === parent.branch || previousWorktrees.some(previous => previous.branch === taskWorktree.branch)) {
+        throw new Error('Parent repair requires a fresh branch at the verified parent revision in the retained child checkout.');
+      }
+      const saved = await updateRegistry(store,registry=>{
+        const retained = registry.workers[task.id];
+        if (registry.nativeAction || !retained.parentRepairPreparationRequired || retained.repairAttempts !== worker.repairAttempts) throw new Error('Repair reservation changed.');
+        Object.assign(retained,{taskWorktree,previousWorktrees,parentRepairPreparationRequired:false,lifecycle:'repairing',report:null,completionReport:null,gates:null});
+        return registry;
+      });
+      return saved.workers[task.id];
+    }
+    const regression = build.tasks.find(task => task.verificationOnly);
+    const priority = new Set();
+    function include(id) {
+      if (priority.has(id)) return;
+      priority.add(id);
+      build.tasks.find(task => task.id === id)?.dependencies?.forEach(include);
+    }
+    adapters.priorityTasks?.forEach(include);
+    const ordered = [...build.tasks].sort((a,b) => Number(priority.has(b.id))-Number(priority.has(a.id)));
+    for (const task of ordered) {
+      if (adapters.refreshRequested?.()) return { refresh: true, registry: store };
       const current = await readRegistry(store);
 
-      const currentWorker = current.workers?.[task.id];
+      let currentWorker = current.workers?.[task.id];
       if (task.contractError) {
         await review(task, { outcome: "blocked", summary: String(task.contractError), requiredHumanAction: "Correct the task contract and explicitly resume." });
         continue;
@@ -267,6 +302,15 @@ async function runBuildWithLease({ buildFolder, sourcePath, workspace, pane, age
         await review(task, { outcome: "blocked", summary: `Waiting for prerequisites: ${unmet.join(", ")}`, requiredHumanAction: "Integrate or explicitly complete prerequisites, then resume.", dependencyBlocked: true });
         continue;
       }
+      const reconnecting = current.nativeAction?.assignment === task.id && current.nativeAction.taskId && current.nativeAction.threadId;
+      if (preflight && !reconnecting && task.executionMode === 'AFK' && (task.verificationOnly || currentWorker?.lifecycle !== 'integrated')) {
+        const problem = await preflight.checkTask(task, { parent, worker: currentWorker });
+        if (problem) {
+          blockers.push({ taskId: task.id, outcome: 'blocked', summary: problem, requiredHumanAction: `Resolve preflight for ${task.id}: ${problem}` });
+          continue;
+        }
+      }
+      if (task.verificationOnly) continue;
       if (currentWorker?.lifecycle === "integrated" && currentWorker.report?.outcome === "complete") {
         if (currentWorker.gates?.outcome !== "passed" || currentWorker.gates.contractHash !== contractHash(task)) {
           await review(task, { outcome: "blocked", summary: "Integrated task contract changed or has no matching saved gates.", requiredHumanAction: "Explicitly reopen the task for review, inspect retained work, then resume." });
@@ -306,26 +350,36 @@ async function runBuildWithLease({ buildFolder, sourcePath, workspace, pane, age
         }
         continue;
       }
-      if (!resume && ["blocked", "review", "failed", "cancelled", "review-required", "launch-failed", "repairing"].includes(currentWorker?.lifecycle)) {
+      if (!resume && !reconnecting && ["blocked", "review", "failed", "cancelled", "review-required", "launch-failed", "repairing"].includes(currentWorker?.lifecycle)) {
         blockers.push({ taskId: task.id, ...currentWorker.report, requiredHumanAction: currentWorker.report?.requiredHumanAction ?? "Inspect evidence and explicitly resume." });
-        continue;
-      }
-      if (currentWorker?.parentRepairPreparationRequired) {
-        await review(task, { outcome: "blocked", summary: "Parent repair preparation is incomplete.",
-          requiredHumanAction: "Safely complete parent repair preparation and clear parentRepairPreparationRequired before resuming." });
         continue;
       }
       if (currentWorker) {
         const guard = await beforeTaskResume(task, currentWorker);
         if (guard) { await review(task, guard); continue; }
       }
+      if (currentWorker?.parentRepairPreparationRequired) {
+        try {
+          if (!resume || current.nativeAction || !currentWorker.pendingFindings?.revision || !adapters.prepareParentRepair) throw new Error('Cannot confirm the reserved branch.');
+          currentWorker = await prepareRepair(task,currentWorker,true);
+        } catch (error) {
+          if (error.name === 'AbortError') throw error;
+          await review(task,{outcome:'blocked',summary:`Parent repair preparation incomplete: ${error.message}`,
+            requiredHumanAction:'Inspect the retained parent and child branches before resuming repair preparation.'});
+          continue;
+        }
+      }
       if (resume && currentWorker?.report?.outcome !== "complete") {
         await updateRegistry(store, (registry) => ({ ...registry, queueState: "ready", currentTask: null,
           workers: { ...registry.workers, [task.id]: { ...registry.workers[task.id], report: null } } }));
       }
-      if (typeof adapters.onTaskStarting === "function") await adapters.onTaskStarting({ task, registry: current });
       const savedReport = currentWorker?.report?.outcome === "complete" ? currentWorker.report : currentWorker?.completionReport;
       const hasReportedCompletion = savedReport?.outcome === "complete";
+      if (hasReportedCompletion && currentWorker.completionContractHash && currentWorker.completionContractHash !== contractHash(task)) {
+        await review(task, { outcome: 'blocked', summary: 'Retained completion contract changed.',
+          requiredHumanAction: 'Reconcile the changed assignment with the retained work before resuming.' });
+        continue;
+      }
       if (hasReportedCompletion && !validTaskWorktree(currentWorker.taskWorktree)) {
         throw new BuildRunnerError(`Worker ${task.id} reported completion without a persisted task worktree identity.`);
       }
@@ -334,9 +388,14 @@ async function runBuildWithLease({ buildFolder, sourcePath, workspace, pane, age
         if (typeof ops.selectTaskModel !== "function") {
           throw new BuildRunnerError(`Task ${task.id} requires an orchestrator model selection before worker launch.`);
         }
-        modelSelection = await ops.selectTaskModel({ task, build });
-        if (!validModelSelection(modelSelection)) {
-          throw new BuildRunnerError(`Task ${task.id} received an invalid orchestrator model selection.`);
+        try {
+          modelSelection = await ops.selectTaskModel({ task, build, store });
+          if (!validModelSelection(modelSelection)) throw new BuildRunnerError('Invalid model selection.');
+        } catch (error) {
+          if (error.name === 'AbortError') throw error;
+          blockers.push({ taskId: task.id, outcome: 'blocked', summary: `Could not select an eligible model for ${task.id}.`,
+            requiredHumanAction: 'Check model availability, authentication and the required reasoning effort.' });
+          continue;
         }
         await updateRegistry(store, (registry) => ({
           ...registry,
@@ -346,6 +405,7 @@ async function runBuildWithLease({ buildFolder, sourcePath, workspace, pane, age
           },
         }));
       }
+      if (typeof adapters.onTaskStarting === 'function') await adapters.onTaskStarting({ task, registry: current, modelSelection });
       let parentHead = parent.baseSha ?? "initial-parent-head";
       try {
         parentHead = await ops.readWorktreeHead({ cwd: parent.path });
@@ -377,8 +437,18 @@ async function runBuildWithLease({ buildFolder, sourcePath, workspace, pane, age
         }));
       }
       let worker, report;
+      const approval = currentWorker?.humanApproval;
+      const answering = current.nativeAction?.assignment === task.id && current.nativeAction.role === 'continue' ||
+        (approval?.approved && approval.id && approval.id !== currentWorker.decisionSent && currentWorker.report?.outcome === 'blocked');
       try {
-        worker = hasReportedCompletion
+        if (answering && approval?.contractHash !== contractHash(task)) throw new Error('Decision contract changed. Reconcile before continuing.');
+        const prompt = taskPrompt(build, task);
+        if (!hasReportedCompletion && answering && currentWorker.agent && !adapters.continueTask) {
+          await updateRegistry(store, state => { state.workers[task.id].decisionSent = approval.id; return state; });
+          worker = await supervisor.guideWorker(task.id, `${prompt}\nOperator response within existing scope: ${approval.decision || 'Assistance completed.'}`);
+        } else if (!hasReportedCompletion && answering && currentWorker.builderThreadId && adapters.continueTask) {
+          worker = await adapters.continueTask({ task, taskWorktree, worker:currentWorker, prompt, store });
+        } else worker = hasReportedCompletion
           ? currentWorker
           : currentWorker?.pendingFindings && adapters.repairTask
             ? await adapters.repairTask({ task, taskWorktree, parentWorktree: parent, worker: currentWorker,
@@ -412,6 +482,7 @@ async function runBuildWithLease({ buildFolder, sourcePath, workspace, pane, age
             ? await adapters.waitForReport({ task, worker, store })
             : null;
       } catch (error) {
+        if (error.name === 'AbortError') throw error;
         report = { outcome: "blocked", summary: error.message, requiredHumanAction: "Inspect retained builder and explicitly resume." };
       }
       if (report?.outcome !== "complete") {
@@ -423,7 +494,7 @@ async function runBuildWithLease({ buildFolder, sourcePath, workspace, pane, age
       let verification;
       while (report?.outcome === "complete") {
         await updateRegistry(store, (registry) => ({ ...registry, workers: { ...registry.workers,
-          [task.id]: { ...registry.workers[task.id], completionReport: report } } }));
+          [task.id]: { ...registry.workers[task.id], completionReport: report, completionContractHash: undefined } } }));
         worker = { ...worker, ...(await readRegistry(store)).workers[task.id] };
         const guard = await beforeTaskResume(task, worker);
         if (guard) { verification = guard; break; }
@@ -460,6 +531,7 @@ async function runBuildWithLease({ buildFolder, sourcePath, workspace, pane, age
               } });
           report = await adapters.waitForReport?.({ task, worker, store });
         } catch (error) {
+          if (error.name === 'AbortError') throw error;
           report = { outcome: "blocked", summary: error.message, requiredHumanAction: "Inspect retained builder and resume." };
         }
         if (report?.outcome !== "complete") verification = report ?? { outcome: "blocked", summary: "Repair interrupted before a new completion report.", requiredHumanAction: "Inspect builder and explicitly resume." };
@@ -495,11 +567,13 @@ async function runBuildWithLease({ buildFolder, sourcePath, workspace, pane, age
         await ops.onProgress(summarizeBuildProgress({ build, registry: updatedRegistry }));
       }
     }
+    if (adapters.refreshRequested?.()) return { refresh: true, registry: store };
     let readyForReview = false;
-    if (completed.length === build.tasks.length && !blockers.length) {
+    if (completed.length === build.tasks.length - (regression ? 1 : 0) && !blockers.length) {
+      if (regression && !build.contractError) await adapters.onTaskStarting?.({ task: regression, registry: await readRegistry(store) });
       let parentVerification = build.contractError
         ? { outcome: "blocked", summary: String(build.contractError), requiredHumanAction: "Correct the parent review contract, then resume.", reports: [] }
-        : await verify("verifyParent", { build, parentWorktree: parent, store });
+        : await verify("verifyParent", { build, regression, parentWorktree: parent, store });
       await updateRegistry(store, (registry) => ({ ...registry, parentVerification,
         parentEvidence: [...(registry.parentEvidence ?? []), parentVerification], readyForReview: false }));
       if (parentVerification.outcome === "changes-required") {
@@ -518,25 +592,18 @@ async function runBuildWithLease({ buildFolder, sourcePath, workspace, pane, age
                 ...registry.workers[task.id], repairAttempts: (registry.workers[task.id].repairAttempts ?? 0) + 1,
                 evidence: [...(registry.workers[task.id].evidence ?? []), findings, { ...registry.workers[task.id].report, kind: "builder-completion" },
                   { ...registry.workers[task.id].gates, kind: "superseded-gates" }],
-                lifecycle: "repairing", pendingFindings: findings, parentRepairPending: true, parentRepairPreparationRequired: true,
+                lifecycle: "repairing", pendingFindings: findings, parentRepairPending: true, parentRepairPreparationRequired: true, repairBuildHash: buildContractHash(build),
                 report: null, completionReport: null, gates: null,
               } } }));
             completed.splice(completed.findIndex((entry) => entry.task.id === task.id), 1);
             worker = prepared.workers[task.id];
             if (ops.onProgress) await ops.onProgress(summarizeBuildProgress({ build, registry: prepared }));
             try {
-              const preparation = await adapters.prepareParentRepair({ task, worker, parentWorktree: parent, store });
-              if (preparation?.outcome && preparation.outcome !== "passed") throw new Error(preparation.summary || "Parent repair preparation blocked.");
-              const synced = (await readRegistry(store)).workers[task.id];
-              const taskWorktree = preparation ?? synced?.taskWorktree;
-              if (!validTaskWorktree(taskWorktree) || taskWorktree.path !== worker.taskWorktree.path
-                || taskWorktree.branch !== worker.taskWorktree.branch) throw new Error("Parent repair must retain the same valid child worktree.");
-              await updateRegistry(store, (registry) => ({ ...registry, workers: { ...registry.workers,
-                [task.id]: { ...registry.workers[task.id], taskWorktree, parentRepairPreparationRequired: false,
-                  report: null, completionReport: null, gates: null, pendingFindings: findings } } }));
+              await prepareRepair(task,worker,false);
               resume = true;
               continue;
             } catch (error) {
+              if (error.name === 'AbortError') throw error;
               parentVerification = { outcome: "blocked", summary: `Parent repair preparation failed: ${error.message ?? error}`,
                 requiredHumanAction: "Inspect parent and retained child; safely complete preparation before explicitly resuming.", reports: findings.reports };
               await review(task, parentVerification);
@@ -550,7 +617,18 @@ async function runBuildWithLease({ buildFolder, sourcePath, workspace, pane, age
         }
       }
       readyForReview = parentVerification.outcome === "passed";
-      if (!readyForReview) blockers.push({ taskId: null, ...parentVerification });
+      if (regression && readyForReview) {
+        const report = { outcome: 'complete', summary: parentVerification.summary, revision: parentVerification.revision,
+          verification: parentVerification.reports?.flatMap(item => item.checks ?? []) ?? [], risks: [] };
+        const registry = await updateRegistry(store, current => {
+          current.workers[regression.id] = { ...current.workers[regression.id], lifecycle: 'integrated', report, gates: parentVerification };
+          return current;
+        });
+        await adapters.onTaskIntegrated?.({ task: regression, parentWorktree: parent, report, registry });
+        completed.push({ task: regression, worker: registry.workers[regression.id], report });
+      }
+      if (!readyForReview && regression) await review(regression, parentVerification);
+      else if (!readyForReview) blockers.push({ taskId: null, ...parentVerification });
       await updateRegistry(store, (registry) => ({ ...registry, parentVerification }));
     }
     await updateRegistry(store, (registry) => ({ ...registry, readyForReview, blockers }));

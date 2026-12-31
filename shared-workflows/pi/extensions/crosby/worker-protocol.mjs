@@ -47,7 +47,26 @@ function verificationList(value) {
   });
 }
 
+function evidenceRows(rows, fields, name) {
+  if (!Array.isArray(rows)) fail(`${name} must be an array.`);
+  return rows.map(row => Object.fromEntries(fields.map(field => [field, text(row?.[field], `${name}.${field}`)])));
+}
+
 function completionReport(report) {
+  const evidence = {};
+  if (report.tdd !== undefined) {
+    evidence.tdd = evidenceRows(report.tdd, ['criterion', 'test', 'command', 'red', 'green', 'revision'], 'tdd');
+    if (evidence.tdd.some(row => row.revision !== report.changes?.commit)) fail('TDD revision does not match the reported commit.');
+  }
+  if (report.nonExecutableReason !== undefined) {
+    if (evidence.tdd?.length) fail('Executable evidence conflicts with nonExecutableReason.');
+    evidence.nonExecutableReason = text(report.nonExecutableReason, 'nonExecutableReason');
+  }
+  if (report.responses !== undefined) {
+    evidence.responses = evidenceRows(report.responses, ['id', 'correction', 'verification'], 'responses');
+    const ids = evidence.responses.map(row => row.id);
+    if (ids.some(id => !/^[RTG]-\d{2,}$/.test(id)) || new Set(ids).size !== ids.length) fail('Invalid or duplicate finding IDs.');
+  }
   return {
     outcome: "complete",
     taskOutcome: text(report.taskOutcome, "taskOutcome"),
@@ -58,6 +77,7 @@ function completionReport(report) {
     },
     verification: verificationList(report.verification),
     risks: stringList(report.risks, "risks"),
+    ...evidence,
   };
 }
 

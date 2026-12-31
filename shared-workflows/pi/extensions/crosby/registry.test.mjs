@@ -69,6 +69,14 @@ test("atomically persists worker attempt and integration state", async () => {
   assert.doesNotMatch(await readFile(store.path, "utf8"), /\.tmp/);
 });
 
+test('a newly created lock remains owned while its metadata is still being written', async () => {
+  const store = await temporaryStore();
+  await mkdir(path.dirname(store.lockPath), { recursive: true });
+  await writeFile(store.lockPath, '');
+  await assert.rejects(updateRegistry({ ...store, lockTimeoutMs: 0 }, current => current), /Timed out waiting/);
+  assert.equal(await readFile(store.lockPath, 'utf8'), '');
+});
+
 test("serializes concurrent updates without losing records", async () => {
   const store = await temporaryStore();
   await Promise.all(

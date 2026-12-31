@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { isRegression } from './task-list.mjs';
 import { reviewContract, parseDependencies, orderDependencyGraph } from "./browser-contract.mjs";
 
 function section(body, heading) {
@@ -81,6 +82,23 @@ export function taskIdForIssue(issue) {
   return `task-${number.padStart(3, "0")}`;
 }
 
+export function workerSettings(issue) {
+  const labels = issue.labels?.nodes?.map(label => label.name) ?? [];
+  const mode = labels.includes('mode:hitl') ? 'HITL' : 'AFK';
+  const models = labels.filter(label => label.startsWith('model:'));
+  const levels = labels.filter(label => label.startsWith('thinking:'));
+  const modelHint = models[0]?.slice(6) || null;
+  const thinkingHint = levels[0]?.slice(9) || null;
+  const settingsErrors = [];
+  if (labels.includes('mode:afk') && labels.includes('mode:hitl')) settingsErrors.push('Conflicting execution modes.');
+  if (mode === 'HITL' && (models.length || levels.length)) settingsErrors.push('HITL decisions cannot have worker settings.');
+  if (mode === 'AFK' && (labels.includes('type:child') || models.length || levels.length)) {
+    if (models.length !== 1 || !/^[^/\s]+\/\S+$/.test(modelHint ?? '')) settingsErrors.push('Expected one model:provider/model-id label.');
+    if (levels.length !== 1 || !/^(minimal|low|medium|high|xhigh|max)$/.test(thinkingHint ?? '')) settingsErrors.push('Expected one valid thinking label.');
+  }
+  return { mode, modelHint, thinkingHint, settingsErrors };
+}
+
 export function issueToBuildTask(issue, order) {
   const outcome = required(section(issue?.body, "Outcome"), `${issue.identifier} Outcome`);
   const criteria = bullets(section(issue?.body, "Acceptance Criteria"));
@@ -92,19 +110,20 @@ export function issueToBuildTask(issue, order) {
   let guardrails = section(issue?.body, "Guardrails") || "Preserve Crosby safety and report a blocked outcome when the contract cannot be satisfied.";
   if (doNotTouch.length) guardrails += `\n\nDo not touch:\n${doNotTouch.map((item) => `- ${item}`).join("\n")}`;
   if (verificationNotes.length) guardrails += `\n\nVerification notes:\n${verificationNotes.map((item) => `- ${item}`).join("\n")}`;
-  const labels = issue.labels?.nodes?.map((label) => label.name) ?? [];
-  const modelHint = labels.find((label) => label.startsWith("model:"))?.slice("model:".length) || null;
-  const thinkingHint = labels.find((label) => label.startsWith("thinking:"))?.slice("thinking:".length) || null;
-  const mode = labels.some((label) => label === "mode:hitl") ? "HITL" : "AFK";
+  const { mode, modelHint, thinkingHint, settingsErrors } = workerSettings(issue);
   if (!criteria.length) throw new Error(`${issue.identifier} is missing Acceptance Criteria.`);
-  if (mode === "AFK" && !scope.length) throw new Error(`${issue.identifier} is missing File Scope.`);
+  const verificationOnly = mode === 'AFK' && isRegression(guardrails);
+  if (verificationOnly && scope.length) throw new Error(`${issue.identifier} regression cannot have writable paths.`);
+  if (mode === "AFK" && !verificationOnly && !scope.length) throw new Error(`${issue.identifier} is missing File Scope.`);
   if (mode === "AFK" && !verification.length) throw new Error(`${issue.identifier} is missing Verification.`);
   const contract = reviewContract(issue.body, criteria);
   const deps = parseDependencies(section(issue.body, "Dependencies"), true);
   return {
     ...contract,
+    verificationOnly,
     dependencies: deps.dependencies,
-    contractError: [contract.contractError, deps.contractError].filter(Boolean).join(" "),
+    locks: bullets(section(issue.body, 'Crosby Locks')).filter(item => !/^none$/i.test(item)),
+    contractError: [contract.contractError, deps.contractError, ...settingsErrors].filter(Boolean).join(" "),
     id: taskIdForIssue(issue),
     title: issue.title,
     outcome,
@@ -128,11 +147,13 @@ export function renderGitHubBuild(queue) {
   if (!parentBranch) throw new Error(`GitHub parent ${queue?.parent?.identifier ?? "unknown"} has no branch name.`);
   const tasks = orderDependencyGraph(queue.children.map(issueToBuildTask));
   const lines = [`# Build: github-${queue.parent.number}`, ``, `**Parent branch**: \`${parentBranch}\``, `**Execution**: sequential, dependency order`, ``];
-  for (const heading of ["Review Context", "Acceptance Criteria", "Browser Acceptance"]) {
-    lines.push(`## Parent ${heading}`, "", section(queue.parent.body, heading), "");
-  }
+  const regression = tasks.find(task => task.verificationOnly);
+  const parent = queue.parent.body;
+  const context = section(parent, 'Review Context') || (regression ? String(parent ?? '').replace(/^## /gm, '### ') : '');
+  lines.push('## Parent Review Context', '', context, '', '## Parent Acceptance Criteria', '', section(parent, 'Acceptance Criteria'), '',
+    '## Parent Browser Acceptance', '', section(parent, 'Browser Acceptance') || regression?.browserAcceptance.text || '', '');
   for (const task of tasks) {
-    lines.push(`## ${task.id} — ${task.title}`, ``, `**Dependencies**: ${task.dependencies.join(", ") || "none"}`, ``, `**Tab label**: ${task.tabLabel}`, ...(task.contractError ? [`**Contract error**: ${task.contractError}`] : []), `**Outcome**: ${task.outcome}`, `**Execution mode**: ${task.mode}`, ...(task.sourceState ? [`**Source state**: ${task.sourceState}`] : []), ...(task.sourceIssue ? [`**Source issue**: ${task.sourceIssue}`] : []), ...(task.standaloneParentTask ? [`**Standalone parent task**: yes`] : []), ...(task.modelHint ? [`**Model**: ${task.modelHint}`] : []), ...(task.thinkingHint ? [`**Thinking**: ${task.thinkingHint}`] : []), ``, `### Acceptance criteria`, ...task.criteria.map((item) => `- ${item}`), ``, `### Crosby execution`, ``, `- Parallel: sequential`, `- File scope:`, ...task.scope.map((item) => `  - \`${item}\``), `- Verification:`, ...(task.verification.length ? task.verification.map((item) => `  - \`${item}\``) : ["  - none"]), ``, `### Review Context`, ``, task.reviewContext.replace(/^###/gm, "####"), ``, `### Browser Acceptance`, ``, task.browserAcceptance.text.replace(/^###/gm, "####"), ``, `### Guardrails`, ``, task.guardrails, ``, `### Instructions`, ``, task.outcome, ``);
+    lines.push(`## ${task.id} — ${task.title}`, ``, `**Dependencies**: ${task.dependencies.join(", ") || "none"}`, ``, `**Tab label**: ${task.tabLabel}`, ...(task.contractError ? [`**Contract error**: ${task.contractError}`] : []), `**Outcome**: ${task.outcome}`, `**Execution mode**: ${task.mode}`, ...(task.sourceState ? [`**Source state**: ${task.sourceState}`] : []), ...(task.sourceIssue ? [`**Source issue**: ${task.sourceIssue}`] : []), ...(task.standaloneParentTask ? [`**Standalone parent task**: yes`] : []), ...(task.modelHint ? [`**Model**: ${task.modelHint}`] : []), ...(task.thinkingHint ? [`**Thinking**: ${task.thinkingHint}`] : []), ``, `### Acceptance criteria`, ...task.criteria.map((item) => `- ${item}`), ``, `### Crosby execution`, ``, `- Parallel: sequential`, `- File scope:`, ...task.scope.map((item) => `  - \`${item}\``), `- Verification:`, ...(task.verification.length ? task.verification.map((item) => `  - \`${item}\``) : ["  - none"]), ``, `### Review Context`, ``, task.reviewContext.replace(/^###/gm, "####"), ``, `### Browser Acceptance`, ``, task.browserAcceptance.text.replace(/^###/gm, "####"), ``, `### Crosby Locks`, ``, ...task.locks.map(lock => `- ${lock}`), ``, `### Guardrails`, ``, task.guardrails, ``, `### Instructions`, ``, task.outcome, ``);
   }
   return lines.join("\n");
 }

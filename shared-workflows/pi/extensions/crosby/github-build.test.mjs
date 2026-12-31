@@ -2,8 +2,38 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { issueToBuildTask, renderGitHubBuild, taskIdForIssue } from "./github-build.mjs";
 
+import { parseBuildTaskList } from './task-list.mjs';
+
 const child = (number, body, labels = ["mode:afk"]) => ({ number, identifier: `#${number}`, title: `Task ${number}`, body, labels: { nodes: labels.map((name) => ({ name })) } });
 const body = `## Outcome\nImplement the adapter.\n\n## Acceptance Criteria\n- Parse issues\n- Validate remotes\n\n## File Scope\n- shared-workflows/pi/extensions/crosby/**\n\n## Verification\n- node --test test.mjs\n\n## Guardrails\n- Do not bypass scope validation.`;
+
+test('lean requirement takes browser coverage from its final verification-only regression issue', () => {
+  const parent = { number: 14, branchName: 'feature/14', body: '## Acceptance Criteria\n- [ ] AC-01: Works\n## Testing Decisions\nVerify preservation.' };
+  const regression = child(18, [
+    '## Outcome', 'Verify integrated delivery.', '## Acceptance Criteria', '- AC-01: Works',
+    '## Review Context', 'Inspect integration.', '## Dependencies', '- #17',
+    '## Guardrails', '- Use the `regression` skill to verify the complete integrated parent requirement against the approved acceptance criteria and repository-defined regression standards. Verification only: do not modify the implementation, committed tests or acceptance criteria.',
+    '## Verification', '- npm test', '## Browser Acceptance', 'Browser testing: not applicable', 'Reason: Backend only.',
+  ].join('\n'));
+  const build = parseBuildTaskList(renderGitHubBuild({ parent, children: [regression, child(17, body)] }));
+  assert.equal(build.contractError, '');
+  assert.match(build.parentReviewContext, /Verify preservation/);
+  assert.equal(build.tasks.at(-1).verificationOnly, true);
+  assert.deepEqual(build.tasks.at(-1).fileScope, []);
+  assert.equal(build.parentBrowserAcceptance.required, false);
+  assert.throws(() => issueToBuildTask({ ...regression, body: regression.body.replace('Use the', 'Consider the') }, 0), /File Scope/);
+  assert.throws(() => parseBuildTaskList(renderGitHubBuild({ parent, children: [child(17, body), { ...regression, body: regression.body.replace('#17', 'None') }] })), /depend/);
+});
+
+test('preserves advisory locks and blocks ambiguous worker settings without discarding eligible tasks', () => {
+  const fields = body + '\n## Crosby Locks\n- customer-schema\n## Dependencies\n- None\n## Review Context\nInspect changes.\n## Browser Acceptance\nBrowser testing: not applicable\nReason: Backend only.';
+  const labels = ['type:child', 'mode:afk', 'model:example/builder', 'thinking:medium'];
+  const children = [child(17, fields, labels), child(18, fields, [...labels, 'thinking:high'])];
+  const build = parseBuildTaskList(renderGitHubBuild({ parent: { number: 14, branchName: 'feature/14' }, children }));
+  assert.deepEqual(build.tasks[0].locks, ['customer-schema']);
+  assert.equal(build.tasks[0].contractError, '');
+  assert.match(build.tasks[1].contractError, /thinking/);
+});
 
 test("maps GitHub issue numbers to stable local task IDs", () => {
   assert.equal(taskIdForIssue({ number: 17 }), "task-017");
