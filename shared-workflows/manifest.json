@@ -49,6 +49,7 @@
     "model-selection": "shared-workflows/references/model-selection.md"
   },
   "notes": [
+    "Breakdown plans unattended children and final automated regression; human acceptance belongs to the integrated parent.",
     "Portable content should remain model-agnostic.",
     "Tool-specific runtime behavior belongs in the tool-specific folders."
   ]
