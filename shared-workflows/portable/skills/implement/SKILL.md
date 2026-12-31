@@ -5,14 +5,14 @@ description: Execute feature implementation with execution window isolation, fre
 
 # Implement Agent Skill
 
-This skill executes feature implementation with isolated execution windows, fresh-context management, and state tracking. Use this agent after spec is complete. It manages execution windows (3 tasks max per window), enforces test-first discipline, tracks progress in STATE.md, and validates against constitution before proceeding.
+This skill executes feature implementation with isolated execution windows, fresh-context management, and state tracking. Use this agent after spec is complete. It manages execution windows (3 tasks max per window), enforces test-first discipline, tracks progress in STATE.md, and validates against project rules before proceeding.
 
 ## Setup
 
 Ensure you have:
 1. A feature directory: `specs/{FEATURE_SLUG}/`
 2. A complete spec.md: `specs/{FEATURE_SLUG}/spec.md`
-3. Constitution routing entrypoint: `shared-workflows/references/constitution.md`
+3. Applicable repository instructions and approved decisions
 4. You're on the feature branch: `{FEATURE_SLUG}`
 5. Linear issue marked as "Building" (will be set automatically)
 
@@ -34,13 +34,7 @@ Invoke this skill with:
 
 2. **Verify Prerequisites**
    - Confirm spec.md exists and is readable
-   - Verify `shared-workflows/references/constitution.md` is accessible
-   - For this hard-gated skill, require exactly one valid work-type selector:
-     - Linear label: `wt:development` or `wt:process-automation`
-     - Non-Linear prompt header: `Work Type: development` or `Work Type: process-automation`
-   - If the selector is missing, invalid, or duplicated, stop with recovery guidance
-   - If the selector conflicts with the issue narrative, warn and proceed by selector
-   - Load `## Core` plus the mapped work-type document
+   - Read the target repository’s applicable instructions and approved decisions. If required guidance is missing or conflicts, stop and ask for clarification.
    - Confirm Linear issue exists and is accessible
    - Update Linear issue status to "Building" (if not already)
    - Add comment: "Implementation started. Beginning execution windows."
@@ -60,10 +54,10 @@ Invoke this skill with:
 
 ### Phase 1: Pre-Implementation Checklist
 
-6. **Constitution Compliance Review**
-   - List constitutional constraints affecting this feature
+6. **Project Rules Compliance Review**
+   - List project constraints affecting this feature
    - Confirm testing requirements (test-first discipline)
-   - Block if constitution violations detected
+   - Block if the implementation violates project rules
 
 7. **Test-First Validation**
    - Confirm test-first approach will be used
@@ -86,8 +80,8 @@ Invoke this skill with:
     - For each task: display description, show test requirements, ask confirmation
     - **REQUIRE** test execution before behavior implementation
     - Verify test files exist and FAIL with current code
-    - Generate code following constitution standards
-    - Check for constitutional violations, error handling, logging gaps
+    - Generate code following project standards
+    - Check for project violations, error handling, logging gaps
 
 #### Step D: Window Checkpoint Validation
 14-16. **Validate Window Completion**
@@ -125,7 +119,7 @@ Invoke this skill with:
 ✅ **Checkpoint Gates**: Checkpoint MUST pass before proceeding
 ✅ **Test-First Enforcement**: No behavior without corresponding test
 ✅ **State-Driven Resumption**: Resume from STATE.md if interrupted
-✅ **Constitution Compliance**: Every code decision checked against constitution
+✅ **Project Rules Compliance**: Every code decision checked against project rules
 ✅ **Evidence & Traceability**: Every task completion requires evidence
 
 ## Linear Issue Status Lifecycle
@@ -144,8 +138,8 @@ End: "Building" → "Review" (comment: "Implementation complete...")
 
 ## Error Handling
 
-**Missing spec.md or constitution routing entrypoint:**
-→ Stop. Show what's missing and ask user to create/locate `shared-workflows/references/constitution.md` or the spec.
+**Missing spec.md or mandatory project guidance:**
+→ Stop and ask where to find the missing material.
 
 **Not on feature branch:**
 → Stop. Show current branch and expected feature branch.

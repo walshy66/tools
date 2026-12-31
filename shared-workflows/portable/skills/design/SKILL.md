@@ -1,6 +1,6 @@
 ---
 name: design
-description: Review and enhance a feature specification. The spec.md already exists from Linear—review it for completeness, check against constitutional principles, and enhance with additional detail if needed.
+description: Review and enhance a feature specification. The spec.md already exists from Linear—review it for completeness, check against project rules, and enhance with additional detail if needed.
 ---
 
 # Design Skill
@@ -23,7 +23,6 @@ The skill reads the existing spec.md from the current feature branch and enhance
 
 - ✅ Feature directory exists: `specs/{FEATURE-SLUG}/`
 - ✅ `spec.md` present (from Linear handover)
-- ✅ Constitution routing entrypoint available: `shared-workflows/references/constitution.md`
 - ✅ Git branch active: `{FEATURE-SLUG}`
 
 ---
@@ -32,16 +31,10 @@ The skill reads the existing spec.md from the current feature branch and enhance
 
 ### Phase 1: Load All Context
 
-1. **Load Constitution via canonical routing entrypoint**
-   - Read `shared-workflows/references/constitution.md`
-   - For this hard-gated skill, require exactly one valid work-type selector:
-     - Linear label: `wt:development` or `wt:process-automation`
-     - Non-Linear prompt header: `Work Type: development` or `Work Type: process-automation`
-   - If the selector is missing, invalid, or duplicated, stop with recovery guidance
-   - If the selector conflicts with the issue narrative, warn and proceed by selector
-   - Load `## Core` plus the mapped work-type document
+1. **Identify applicable project rules**
+   - Read the target repository’s applicable instructions and approved decisions. If required guidance is missing or conflicts, stop and ask for clarification.
    - Extract all applicable non-negotiable principles
-   - Note: identity boundary rules, backend authority, test-first, AppShell rules, accessibility, lifecycle invariants
+   - Note applicable project rules for identity, system authority, testing, layout, accessibility and lifecycle invariants.
 
 2. **Load Existing spec.md**
    - Read `specs/{FEATURE-SLUG}/spec.md` (from Linear handover)
@@ -57,11 +50,11 @@ The skill reads the existing spec.md from the current feature branch and enhance
    - Understand existing patterns, naming conventions, existing endpoints
    - Cross-reference with spec to ensure alignment
 
-5. **Assess Completeness and Constitutional Alignment**
+5. **Assess Completeness and Project Alignment**
    - Is the spec complete and testable?
    - Are all requirements observable?
    - Are user stories independently shippable?
-   - Does it comply with constitutional principles?
+   - Does it comply with project rules?
 
 ### Phase 2: Review and Enhance
 
@@ -80,10 +73,10 @@ Review and enhance `specs/{FEATURE-SLUG}/spec.md` as needed.
    - Add missing requirements if gaps identified
 
 8. **Validate Non-Functional Requirements**
-   - Accessibility (keyboard nav, tap targets, contrast — constitution section IX)
-   - Layout (handheld + desktop — constitution AppShell rules)
-   - Error handling (structured errors, no silent failures — constitution Principle V)
-   - Observability (logging — constitution Principle V)
+   - Accessibility (keyboard navigation, tap targets, contrast)
+   - Layout (supported screens and navigation patterns)
+   - Error handling (structured errors, no silent failures)
+   - Observability (project logging and privacy rules)
    - Add or enhance NFRs as needed
 
 9. **Validate Key Entities**
@@ -109,26 +102,26 @@ Review and enhance `specs/{FEATURE-SLUG}/spec.md` as needed.
     - Is each AC independently testable?
     - Enhance or add missing acceptance criteria as needed
 
-### Phase 3: Constitutional Compliance Check
+### Phase 3: Project Compliance Check
 
-13. **Validate Spec Against Constitution**
+13. **Validate Spec Against Project Rules**
 
     Check each principle that applies to this feature:
 
-    - **Principle I**: Each user story has explicit measurable outcome
-    - **Principle II**: All AC are testable and observable; error cases covered
-    - **Principle VI**: Backend is authoritative; no client-side inference of server state
-    - **Principle VII**: Lifecycle and Fastify rules respected if backend changes involved
-    - **AppShell**: Any new page renders within AppShell — no custom nav shell
-    - **Identity Boundary**: External APIs use userId only; no athleteId in contracts
+    - **Outcomes**: Each user story has an explicit measurable outcome
+    - **Testing**: All AC are testable and observable; error cases covered
+    - **Authority**: Each state change respects the project's source of truth
+    - **Lifecycle**: Follow the project's runtime and lifecycle constraints
+    - **Navigation**: New pages follow the project's layout conventions
+    - **Identity Boundary**: Interfaces use the identifiers authorised by the project's contracts
     - **Accessibility**: Keyboard nav, tap targets, contrast referenced in NFRs
     - **Responsive**: Both handheld and desktop layouts addressed
-    - **Immutable Data**: No mutation of planSnapshot or completed session records unless explicitly in scope
+    - **Immutable Data**: Respect the project's immutability and retention rules
 
-14. **Add or Update Constitutional Compliance Section**
+14. **Add or Update Project Compliance Section**
     - ✅ PASS / ⚠️ WARN / ❌ FAIL for each relevant principle
     - Explain any WARNs
-    - Flag any open constitutional questions
+    - Flag any open project questions
 
 15. **Resolve Gaps**
     - For any section that is incomplete or missing:
@@ -153,7 +146,7 @@ Review and enhance `specs/{FEATURE-SLUG}/spec.md` as needed.
        - {N} acceptance criteria
        - {N} edge cases
 
-    ⚖️ Constitutional compliance:
+    ⚖️ Project compliance:
        - {N} PASS
        - {N} WARN: {brief description}
        - {N} FAIL: {brief description}
@@ -172,11 +165,11 @@ Review and enhance `specs/{FEATURE-SLUG}/spec.md` as needed.
 - The spec.md is already written and complete
 - Your job is to enhance it, not rewrite it
 - Preserve the author's intent and language where it's sound
-- Only change what needs clarification, completion, or constitutional alignment
+- Only change what needs clarification, completion, or project alignment
 
-### Rule 2: Constitution Overrides Everything
-- If the spec conflicts with a constitutional principle, flag it clearly
-- Do not silently violate the constitution
+### Rule 2: Resolve Conflicts with Project Rules
+- If the spec conflicts with a project rule, flag it clearly
+- Do not silently violate the project rules
 - If a violation is blocking, surface it to the user before finalizing
 
 ### Rule 3: Backend Authority
@@ -259,11 +252,11 @@ The spec.md should follow this structure (enhanced from what came from Linear):
 
 ---
 
-## Constitutional Compliance
-- ✅ Principle I (User Outcomes): [...]
-- ✅ Principle II (Test-First): [...]
-- ✅/⚠️ Principle VI (Backend Authority): [...]
-- ✅/⚠️ AppShell: [...]
+## Project Compliance
+- ✅ User Outcomes: [...]
+- ✅ Test-First: [...]
+- ✅/⚠️ Backend Authority: [...]
+- ✅/⚠️ Navigation: [...]
 - ✅/⚠️ Identity Boundary: [...]
 - ✅ Accessibility: [...]
 - ✅ Responsive: [...]
@@ -279,7 +272,7 @@ The spec.md should follow this structure (enhanced from what came from Linear):
 **Spec is incomplete but recoverable:**
 → Enhance inline if possible, or ask for clarification on specific gaps.
 
-**Constitutional violation identified:**
+**Project violation identified:**
 → Flag in compliance section. If FAIL-level, stop and surface to user before finalizing.
 
 **Cannot determine scope or intent from spec:**

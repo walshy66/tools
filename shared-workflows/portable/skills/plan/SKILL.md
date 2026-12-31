@@ -21,7 +21,6 @@ In Pi:
 
 - ✅ Feature directory exists: `specs/{FEATURE_ID}/`
 - ✅ spec.md completed and clarified
-- ✅ Constitution routing entrypoint available: `shared-workflows/references/constitution.md`
 - ✅ Git branch active: `{FEATURE_ID}`
 
 ---
@@ -30,14 +29,8 @@ In Pi:
 
 ### Phase 1: Read Context
 
-1. **Load Constitution via canonical routing entrypoint**
-   - Read `shared-workflows/references/constitution.md`
-   - For this hard-gated skill, require exactly one valid work-type selector:
-     - Linear label: `wt:development` or `wt:process-automation`
-     - Non-Linear prompt header: `Work Type: development` or `Work Type: process-automation`
-   - If the selector is missing, invalid, or duplicated, stop with recovery guidance
-   - If the selector conflicts with the issue narrative, warn and proceed by selector
-   - Load `## Core` plus the mapped work-type document
+1. **Identify applicable project rules**
+   - Read the target repository’s applicable instructions and approved decisions. If required guidance is missing or conflicts, stop and ask for clarification.
    - Note all technical constraints
    - Note all testing requirements
    - Note all architectural rules
@@ -63,10 +56,10 @@ In Pi:
    - Performance goals
    - Scale/scope
 
-5. **Review Constitution Compliance**
-   - Does this feature violate any constitutional rules?
+5. **Review Project Rules Compliance**
+   - Does this feature violate any project rules?
    - Are there architectural constraints?
-   - Testing expectations from constitution
+   - Testing expectations from project rules
    - Error handling standards
    - Observability requirements
 
@@ -77,7 +70,7 @@ In Pi:
    - Configuration management
 
 7. **Create Complexity Tracker** (if needed)
-   - Any deviations from constitution?
+   - Any deviations from project rules?
    - Any additional complexity vs. simpler alternatives?
    - Justification for each complexity
 
@@ -86,7 +79,7 @@ In Pi:
 8. **Create plan.md**
    - Summary of feature and technical approach
    - Technical context (languages, frameworks, storage, etc.)
-   - Constitution check (compliance review)
+   - Project Rules check (compliance review)
    - Project structure (folder layout)
    - Complexity tracking (if violations/deviations)
 
@@ -144,9 +137,9 @@ In Pi:
 - Performance Goals: [1000 req/s, <200ms p95]
 - Scale/Scope: [10k users, 50 endpoints]
 
-## Constitution Check
-- Principle VI (Backend Authority): [✅ PASS / ⚠️ WARN / ❌ FAIL]
-- Principle VII (Lifecycle): [✅ PASS]
+## Project Rules Check
+- Backend Authority: [✅ PASS / ⚠️ WARN / ❌ FAIL]
+- Lifecycle: [✅ PASS]
 - Test-First: [✅ PASS]
 - Navigation/Layout: [✅ PASS]
 
@@ -325,10 +318,10 @@ Each phase is independently valuable but builds on previous.
 - Integration tests for routes
 - Coverage tracking
 
-### Decision 3: Constitution Alignment
-- Every requirement checked against constitution
+### Decision 3: Project Rules Alignment
+- Every requirement checked against project rules
 - Any violations explained and justified
-- Testing framework matches constitution requirements
+- Testing framework matches project requirements
 - Error handling matches standards
 
 ---
@@ -337,7 +330,7 @@ Each phase is independently valuable but builds on previous.
 
 - [ ] plan.md written and complete
 - [ ] Technical context clearly defined
-- [ ] Constitution compliance verified
+- [ ] Project Rules compliance verified
 - [ ] Project structure documented
 - [ ] Phased delivery clear and sequenced
 - [ ] data-model.md created (if needed)
@@ -389,5 +382,5 @@ Each phase is independently valuable but builds on previous.
 - **Think phases**: Break feature into logically sequenced parts
 - **Document decisions**: Explain WHY each choice (not just WHAT)
 - **Plan for testing**: Include testing strategy upfront
-- **Consider constitution**: Ensure plan respects all rules
+- **Consider project rules**: Ensure plan respects all rules
 - **Note unknowns**: Flag open questions for research phase

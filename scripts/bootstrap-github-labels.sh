@@ -60,7 +60,4 @@ ensure_label "thinking:high" "6f42c1" "Pi worker thinking level: high"
 ensure_label "thinking:xhigh" "6f42c1" "Pi worker thinking level: xhigh"
 ensure_label "thinking:max" "6f42c1" "Pi worker thinking level: max"
 
-ensure_label "wt:development" "0366d6" "Development work type for constitution routing"
-ensure_label "wt:process-automation" "0e8a16" "Process automation work type for constitution routing"
-
 echo "GitHub labels bootstrapped for $repo"

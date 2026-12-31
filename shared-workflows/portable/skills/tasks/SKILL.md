@@ -22,7 +22,6 @@ In Pi:
 - ✅ Feature directory exists: `specs/{FEATURE_ID}/`
 - ✅ spec.md completed
 - ✅ plan.md completed
-- ✅ Constitution routing entrypoint available: `shared-workflows/references/constitution.md`
 
 ---
 
@@ -30,14 +29,8 @@ In Pi:
 
 ### Phase 1: Read Context
 
-1. **Load Constitution via canonical routing entrypoint**
-   - Read `shared-workflows/references/constitution.md`
-   - For this hard-gated skill, require exactly one valid work-type selector:
-     - Linear label: `wt:development` or `wt:process-automation`
-     - Non-Linear prompt header: `Work Type: development` or `Work Type: process-automation`
-   - If the selector is missing, invalid, or duplicated, stop with recovery guidance
-   - If the selector conflicts with the issue narrative, warn and proceed by selector
-   - Load `## Core` plus the mapped work-type document
+1. **Identify applicable project rules**
+   - Read the target repository’s applicable instructions and approved decisions. If required guidance is missing or conflicts, stop and ask for clarification.
    - Note testing requirements
    - Note architectural rules
 
@@ -163,7 +156,7 @@ In Pi:
     - T011 Contract test for DELETE
     - T012 Create PATCH route
     - T013 Create DELETE route
-    - T014 Ownership verification (Principle VI)
+    - T014 Ownership verification
     - T015 Integration test: edit → delete → verify
 
     [WINDOW_CHECKPOINT_3: P2 complete, full CRUD working]
@@ -268,10 +261,10 @@ In Pi:
 - Constraints: unique(sessionLogId, exerciseLogId), index on userId
 - No data loss risk (new table)
 
-**Test**: Migration runs without error
+**Test**: Migration runs without error in an approved disposable database. Verify both commands target that database before running them.
 ```bash
 npm run migrate:dev
-# Verify: psql coachcw -c "\dt" shows execution_notes table
+# Verify: psql "$TEST_DATABASE_URL" -c "\dt" shows execution_notes table
 ```
 
 ---
@@ -309,8 +302,8 @@ npx prisma generate
 **Parallel**: sequential
 **File scope**: `api/src/repositories/execution-note-repository.ts`, `api/src/repositories/__tests__/execution-note-repository.test.ts`
 **Verification**: `npm test -- execution-note-repository.test.ts`
-**Phase**: Repository (Backend Authority, Principle VI)
-**Traceability**: FR-001, Principle VI (Backend Authority)
+**Phase**: Repository (Backend Authority)
+**Traceability**: FR-001, Backend Authority
 **Dependencies**: T002 (model ready)
 **Description**: Create repository with userId-scoped constructor (enforces data ownership)
 
@@ -613,7 +606,7 @@ If any fails, fix within Window 2 (do NOT proceed).
 **Phase**: Implementation (after tests fail)
 **Traceability**: AC-004 (Update with ownership check)
 **Dependencies**: T010 (contract test must exist and fail)
-**Description**: Implement PATCH endpoint with Principle VI (Backend Authority) ownership check
+**Description**: Implement PATCH endpoint with server-side ownership check
 
 **What to create/modify**:
 - File: api/src/routes/execution-notes.ts (add to existing file)
@@ -638,7 +631,7 @@ If any fails, fix within Window 2 (do NOT proceed).
 **Phase**: Implementation (after tests fail)
 **Traceability**: AC-005 (Delete with ownership check)
 **Dependencies**: T011 (contract test must exist and fail)
-**Description**: Implement DELETE endpoint with Principle VI ownership check
+**Description**: Implement DELETE endpoint with server-side ownership check
 
 **What to create/modify**:
 - File: api/src/routes/execution-notes.ts (add to existing file)
