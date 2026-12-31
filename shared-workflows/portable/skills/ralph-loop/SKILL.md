@@ -52,17 +52,11 @@ For non-Linear work, do not use this skill unless the work has been formalized i
   - issue description
   - parent issue (if any)
   - dependency/blocker state
-  - labels / work type
+  - labels
   - current workflow state
 - Confirm the child issue is in **Build Ready** before execution starts. If not, stop and ask for the issue to be corrected unless you are explicitly resuming an already-started loop.
 - If the issue is blocked, stop and tell the user which dependency must clear first.
-- Load constitution via the canonical routing entrypoint:
-  - Read `shared-workflows/references/constitution.md`
-  - For this hard-gated skill, require exactly one valid work-type selector:
-    - Linear label: `wt:development` or `wt:process-automation`
-  - If the selector is missing, invalid, or duplicated, stop with recovery guidance
-  - If the selector conflicts with the issue narrative, warn and proceed by selector
-  - Load `## Core` plus the mapped work-type document
+- Read the target repository’s applicable instructions and approved decisions. If required guidance is missing or conflicts, stop and ask for clarification.
 
 ### 1) Enforce fresh-context execution
 - Treat the current session as the **only** context for this issue.
@@ -74,7 +68,7 @@ For non-Linear work, do not use this skill unless the work has been formalized i
 Read only what is necessary to complete the current issue:
 - the current child issue
 - the minimum parent context needed for intent and constraints
-- `shared-workflows/references/constitution.md` plus the mapped work-type document selected in Step 0
+- Project rules identified in Step 0
 - the specific files/modules relevant to this issue
 - existing tests relevant to the touched behavior
 - at finish time, the sibling child issue list and parent comments needed to post progress and determine whether this is the final completed child
@@ -119,7 +113,7 @@ Before completion:
 - Run any broader required checks for the touched area.
 - Confirm acceptance criteria are met.
 - Confirm no sibling issue scope was accidentally implemented.
-- Confirm constitution requirements were respected.
+- Confirm project requirements were respected.
 
 ### 6) Finish the issue and stop
 At completion:

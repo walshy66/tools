@@ -2,6 +2,18 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildRalphLoopPrompt, parseCrosbyCommandArgs, publishParentPullRequest, reviewParentPullRequest, runWatchCycle, runWatchMode } from "./lib-v2.mjs";
 
+import { homedir } from 'node:os';
+import path from 'node:path';
+
+for (const file of ['./lib.mjs', './lib-v2.mjs']) {
+  test(`${file} resolves legacy folder labels under the current user's home`, async () => {
+    const { resolveIssueWorkingDirectory } = await import(file);
+    const cwd = path.join(homedir(), 'Documents', 'projects', 'sample');
+    const result = resolveIssueWorkingDirectory({ labels: ['sample'] }, { folderExists: p => p === cwd });
+    assert.deepEqual(result, { label: 'sample', cwd });
+  });
+}
+
 test("instructs a Crosby worker to submit its persisted report tool", () => {
   const prompt = buildRalphLoopPrompt({ identifier: "COA-365", title: "Implement reporting" });
 

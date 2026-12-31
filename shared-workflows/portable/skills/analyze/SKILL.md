@@ -28,7 +28,6 @@ Analyze feature 046 for gaps and edge cases
 
 - ✅ Feature directory exists: `specs/{FEATURE_ID}/`
 - ✅ spec.md completed by design skill
-- ✅ Constitution routing entrypoint available: `shared-workflows/references/constitution.md`
 
 ---
 
@@ -36,14 +35,8 @@ Analyze feature 046 for gaps and edge cases
 
 ### Phase 1: Read Context
 
-1. **Load Constitution via canonical routing entrypoint**
-   - Read `shared-workflows/references/constitution.md`
-   - For this hard-gated skill, require exactly one valid work-type selector:
-     - Linear label: `wt:development` or `wt:process-automation`
-     - Non-Linear prompt header: `Work Type: development` or `Work Type: process-automation`
-   - If the selector is missing, invalid, or duplicated, stop with recovery guidance
-   - If the selector conflicts with the issue narrative, warn and proceed by selector
-   - Load `## Core` plus the mapped work-type document
+1. **Identify applicable project rules**
+   - Read the target repository’s applicable instructions and approved decisions. If required guidance is missing or conflicts, stop and ask for clarification.
    - Note all applicable non-negotiable rules
 
 2. **Load Spec**
@@ -86,11 +79,11 @@ Analyze feature 046 for gaps and edge cases
    - Are edge cases tested?
    - Are there gaps in traceability (requirement → test)?
 
-### Phase 3: Check Constitution Compliance
+### Phase 3: Check Project Rules Compliance
 
-8. **Validate Against Constitution**
-   - Do requirements respect Principle VI (Backend Authority)?
-   - Do requirements respect Principle VII (Lifecycle)?
+8. **Validate Against Project Rules**
+   - Do requirements respect Backend Authority?
+   - Do requirements respect Lifecycle?
    - Do requirements respect UI/layout rules?
    - Do requirements include test coverage expectations?
    - Do requirements define observability?
@@ -176,10 +169,10 @@ Analyze feature 046 for gaps and edge cases
 
 ---
 
-## Constitution Compliance
+## Project Rules Compliance
 
-- Principle VI (Backend Authority): ✅ PASS
-- Principle VII (Lifecycle): ⚠️ WARN - Missing concurrent access rules
+- Backend Authority: ✅ PASS
+- Lifecycle: ⚠️ WARN - Missing concurrent access rules
 - Navigation/Layout Rules: ✅ PASS
 - Test-First: ⚠️ WARN - Some AC not testable
 
@@ -236,11 +229,11 @@ Typical edge cases to look for:
 - Network/timeout issues (if applicable)
 - Boundary values (min/max length, date ranges, etc.)
 
-### Check 5: Constitution Compliance
+### Check 5: Project Rules Compliance
 Check for:
 - Backend authority violations (frontend inferring server state)
 - Lifecycle violations (improper state transitions)
-- Navigation violations (breaking AppShell contract)
+- Navigation violations (breaking project navigation conventions)
 - Testing violations (untestable requirements)
 - Authorization violations (unclear ownership rules)
 
@@ -317,4 +310,4 @@ Missing: What about empty string? Special characters?
 - **Run early**: Analyze right after design phase (before plan)
 - **Focus on critical/high**: Don't get stuck on low-priority findings
 - **Re-run if major changes**: If you significantly revise spec, re-analyze
-- **Link to constitution**: Refer to specific constitution principles when flagging violations
+- **Link to project rules**: Refer to specific project rules when flagging violations

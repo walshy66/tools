@@ -10,18 +10,12 @@ Out of scope: {things this project must not include}. Do not introduce these.
 ---
 
 ## Shared Workflow Source of Truth
-Canonical shared workflow assets live in:
-
-`C:\Users\camer\Documents\projects\tools\shared-workflows`
-
-Use the manifest as the source of truth for portable workflows:
-
-`C:\Users\camer\Documents\projects\tools\shared-workflows\manifest.json`
+Resolve installed skills using `shared-workflows/manifest.json` in your tools checkout.
 
 Rules:
 - Do not duplicate portable skill content in this project.
 - When a task matches a shared workflow skill, load the relevant skill from the shared repo.
-- Prefer the shared portable skills over any ad-hoc local instructions.
+- Apply this project’s rules when using portable skills.
 - Keep this file project-specific; keep reusable workflow logic in the shared repo.
 
 ---
@@ -79,7 +73,7 @@ If more than one workflow seems relevant, choose the smallest skill needed for t
 
 ## Architecture Invariants (Non-Negotiable)
 
-{Copy the project constitution rules here or link to the constitution if the project uses one.}
+{Link to the project’s engineering rules and approved decisions.}
 
 **{Invariant Group 1}**
 - {rule}

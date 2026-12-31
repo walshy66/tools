@@ -1,11 +1,11 @@
 ---
 name: design-reviewer
-description: Validate a Gemini-written spec for structure, constitution compliance, and testability. This skill ONLY reviews—it does not rewrite. Use after running design-gemini prompt to catch issues before proceeding.
+description: Review a specification for structure, compliance with project rules and testability. Report findings without rewriting the specification.
 ---
 
 # Design Reviewer Skill
 
-Lightweight validation of Gemini-written spec.md.
+Review an existing `spec.md` without changing it.
 
 ## How to Use
 
@@ -26,8 +26,7 @@ Review spec for feature 045
 ## Prerequisites
 
 - ✅ Feature directory exists: `specs/{FEATURE_ID}/`
-- ✅ spec.md created by Gemini (using design-gemini-prompt.md)
-- ✅ Constitution routing entrypoint available: `shared-workflows/references/constitution.md`
+- ✅ `spec.md` available for review
 
 ---
 
@@ -85,30 +84,24 @@ Review spec for feature 045
    ✅ No gaps in chain
    ```
 
-### Phase 4: Constitution Compliance (5 min)
+### Phase 4: Project Rules Compliance (5 min)
 
-8. **Load Constitution via canonical routing entrypoint**
-   - Read `shared-workflows/references/constitution.md`
-   - For this hard-gated skill, require exactly one valid work-type selector:
-     - Linear label: `wt:development` or `wt:process-automation`
-     - Non-Linear prompt header: `Work Type: development` or `Work Type: process-automation`
-   - If the selector is missing, invalid, or duplicated, stop with recovery guidance
-   - If the selector conflicts with the issue narrative, warn and proceed by selector
-   - Load `## Core` plus the mapped work-type document
+8. **Identify applicable project rules**
+   - Read the target repository’s applicable instructions and approved decisions. If required guidance is missing or conflicts, stop and ask for clarification.
 
 9. **Check Against Key Principles**
-   - Principle I: User outcomes clear? (each story has measurable outcome)
-   - Principle II: Testable criteria present? (yes/no)
-   - Principle VI: Backend authority respected? (if backend feature)
-   - Principle VII: Lifecycle clear? (if stateful feature)
+   - User outcomes clear? (each story has measurable outcome)
+   - Testable criteria present? (yes/no)
+   - Backend authority respected? (if backend feature)
+   - Lifecycle clear? (if stateful feature)
 
 10. **Report**
    ```
-   CONSTITUTION COMPLIANCE:
-   ✅ Principle I: User outcomes clearly defined
-   ✅ Principle II: All AC are testable and observable
-   ⚠️ Principle VI: No explicit mention of user ownership enforcement
-   ⏭️ Principle VII: Not applicable (stateless feature)
+   PROJECT RULES COMPLIANCE:
+   ✅ User outcomes clearly defined
+   ✅ All AC are testable and observable
+   ⚠️ No explicit mention of user ownership enforcement
+   ⏭️ Not applicable (stateless feature)
    ```
 
 ### Phase 5: Deliver Results
@@ -175,22 +168,22 @@ Result: **PASS**
 
 ---
 
-## Constitution Compliance
+## Project Rules Compliance
 
-### Principle I: User Outcomes First
+### User Outcomes First
 ✅ Each story has clear measurable outcome
 ✅ Acceptance criteria testable and observable
 
-### Principle II: Test-First Reliability
+### Test-First Reliability
 ✅ All AC are testable/observable
 ✅ Error cases included (validation, auth, database)
 ⚠️ Missing: Concurrent update scenario
 
-### Principle VI: Backend Authority
+### Backend Authority
 ✅ Ownership model clear (user owns notes)
 ✅ Server-side enforcement implied
 
-### Principle VII: Lifecycle Invariants
+### Lifecycle Invariants
 ⏭️ Not applicable (stateless feature)
 
 **Issues**:
@@ -253,7 +246,7 @@ Result: **WARN (2 recommendations)**
 - Clear next steps
 - No lengthy prose
 
-### Rule 4: CONSTITUTION FIRST
+### Rule 4: PROJECT RULES FIRST
 - Check against key principles only
 - Flag if principle violated
 - Explain briefly
@@ -301,7 +294,7 @@ Feature involves user data but spec doesn't mention authorization
 
 ### FAIL Examples:
 - Critical untestable AC
-- Missing constitutional requirement
+- Missing project requirement
 - Orphaned requirements (no traceability)
 - Contradictory acceptance criteria
 
@@ -313,7 +306,7 @@ Feature involves user data but spec doesn't mention authorization
 ### PASS Examples:
 - All AC testable and clear
 - Full traceability
-- All constitutional principles respected
+- All project rules respected
 
 ---
 
@@ -323,7 +316,7 @@ Feature involves user data but spec doesn't mention authorization
 - [ ] Checked numbering (no gaps, sequential)
 - [ ] Verified traceability (AC → FR → US)
 - [ ] Confirmed all AC are testable (Given/When/Then)
-- [ ] Cross-checked constitution principles
+- [ ] Cross-checked project rules
 - [ ] Identified any blocking issues (FAIL?)
 - [ ] Identified any minor issues (WARN?)
 - [ ] Generated report with findings

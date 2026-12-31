@@ -110,7 +110,7 @@ Then describe the feature requirements.
 
 ## Files Unchanged
 
-- Constitution (read-only)
+- Project instructions (read-only)
 - Roadmap (read-only; updated later by implement skill)
 
 ---

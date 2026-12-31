@@ -2,7 +2,7 @@
   "name": "shared-workflows",
   "version": "2.0.0",
   "sourceRepo": "https://github.com/walshy66/tools",
-  "description": "Canonical shared workflows for Pi, Claude Code, and Codex.",
+  "description": "Project-agnostic skills and templates for coding agents, plus the Crosby extension for Pi.",
   "portable": {
     "skills": {
       "tdd": "shared-workflows/portable/skills/tdd/SKILL.md",

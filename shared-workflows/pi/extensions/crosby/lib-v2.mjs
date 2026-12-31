@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
-
-const DEFAULT_DOCUMENTS_ROOT = "C:\\Users\\camer\\Documents";
 
 export function getIssueIdentifier(issueOrKey) {
   if (typeof issueOrKey === "string") return issueOrKey;
@@ -124,7 +123,7 @@ function getIssueLabelNames(issue) {
 }
 
 export function resolveIssueWorkingDirectory(issue, options = {}) {
-  const documentsRoot = options.documentsRoot ?? DEFAULT_DOCUMENTS_ROOT;
+  const documentsRoot = options.documentsRoot ?? path.join(homedir(), "Documents");
   const projectsRoot = options.projectsRoot ?? path.join(documentsRoot, "projects");
   const folderExists = typeof options.folderExists === "function" ? options.folderExists : existsSync;
   const labelNames = getIssueLabelNames(issue);
@@ -148,7 +147,7 @@ export function resolveIssueWorkingDirectory(issue, options = {}) {
   const labelsSummary = labelNames.length > 0 ? labelNames.join(", ") : "none";
   const checkedSummary = checkedPaths.length > 0 ? checkedPaths.join(", ") : `${documentsRoot}/*`;
   throw new Error(
-    `No folder label on ${issueKey} matched a local project directory. Labels checked: ${labelsSummary}. Paths checked: ${checkedSummary}. Recovery: add a label matching a local folder such as 'coachcw' or 'tools'.`,
+    `No folder label on ${issueKey} matched a local project directory. Labels checked: ${labelsSummary}. Paths checked: ${checkedSummary}. Recovery: add a label matching a local project folder.`,
   );
 }
 
