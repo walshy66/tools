@@ -14,6 +14,12 @@ Crosby executes GitHub parent/child issues through durable, Herdr-visible worker
 
 Run from the repository checkout that owns the issue. Crosby compares the checkout's `origin` URL with the GitHub issue repository and fails closed on a mismatch. No folder-routing label is required.
 
+## T3 dashboard
+
+`/crosby dashboard` locates this session’s live page. Crosby leaves visible matches alone, reuses a previous dashboard tab in place where permitted, and never requests a new preview tab. For first use, paste the local address into T3’s docked browser. If necessary, select the Crosby tab in T3’s browser panel or paste the supplied local address there. T3 controls docking. The active title links to the current native session once confirmed; role links retain earlier sessions during hand-offs.
+
+`/crosby demo` opens a separate read-only synthetic team calendar build. The 84-second loop advances every six seconds; no workers, live session links, GitHub writes or operator decisions are involved. Repeating the demo command reuses its endpoint. `/crosby demo stop` or session shutdown stops playback without stopping the real build.
+
 ## GitHub contract
 
 Required labels are bootstrapped with `scripts/bootstrap-github-labels.sh`:
@@ -48,6 +54,10 @@ The control terminal shows deduplicated, bounded one-line transitions. The adjac
 Crosby retains managed parent/task worktrees, durable registry state, explicit `crosby_worker_report` completion, scope validation, declared verification, and serial integration. Worker launch configures environment before prompting. On Windows, Pi uses the shell-native launch path with validated arguments; failed launches retain the tab and evidence for inspection.
 
 Crosby does not automatically push, create a PR, deploy, or close a parent. Explicit `push` requires current parent/child contract fingerprints and revision-bound parent approval, and publishes the verified SHA from the retained parent worktree. `review #parent` now resumes the enforced review flow; it does not invoke the old Claude auto-fix PR prompt.
+
+For native T3 builders, only a matching terminal Pi task result with no pending runs and a recognised network error permits one automatic retry of a build or repair turn. The retry goes to the original thread with the same assignment, checkout and model settings. It does not consume an implementation repair. An interrupted builder waits for explicit resume. Missing or contradictory results, cancellation, unknown failures and exhausted retries require inspection; never launch a replacement on uncertainty.
+
+If interrupted after switching to a parent repair branch, explicitly resume the build. Crosby checks the reserved attempt, build contract, expected branch, clean child and parent revisions, and original branch ancestry before continuing. Recovery never creates a branch or resets a checkout. If verification fails, inspect the retained state instead of clearing the reservation. Successful recovery still requires fresh child gates and integrated verification.
 
 ## Enforced gates and repair policy
 

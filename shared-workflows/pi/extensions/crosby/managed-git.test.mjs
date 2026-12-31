@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { createParentRepairPreparation } from './parent-repair.mjs';
 import {
   ManagedGitError,
   collectChangedPaths,
@@ -35,6 +36,44 @@ async function setupRepository() {
   await git(operatorCheckout, "commit", "-m", "base");
   return { root, operatorCheckout };
 }
+
+test('regression repair branches from verified parent without moving the original branch or losing builder edits', async () => {
+  const { root, operatorCheckout: parent } = await setupRepository();
+  const child = path.join(root, 'builder');
+  await git(parent, 'worktree', 'add', '-b', 'child', child);
+  const head = async cwd => (await git(cwd, 'rev-parse', 'HEAD')).stdout.trim();
+  const original = await head(child);
+  await writeFile(path.join(parent, 'in-scope.txt'), 'integrated\n');
+  await git(parent, 'commit', '-am', 'integrate next child');
+  const revision = await head(parent);
+  const prepare = createParentRepairPreparation(async (_, args, { cwd }) => {
+    try { return { ...await git(cwd, ...args), code: 0 }; } catch (error) { return error; }
+  });
+  const input = { worker: { repairAttempts: 1, taskWorktree: { path: child, branch: 'child', baseSha: original } },
+    parentWorktree: { path: parent, branch: (await git(parent, 'branch', '--show-current')).stdout.trim() }, revision };
+  await assert.rejects(prepare({ ...input, revision: original }), /Revision changed/);
+  await writeFile(path.join(child, 'local'), 'keep');
+  await assert.rejects(prepare(input), /clean/);
+  await git(child, 'add', 'local');
+  await git(child, 'commit', '-m', 'unintegrated local work');
+  await assert.rejects(prepare(input), /ancestor|diverg/);
+  await git(child, 'switch', '-c', 'integrated-child', original);
+  input.worker.taskWorktree.branch = 'integrated-child';
+  const repair = await prepare(input);
+  assert.equal(repair.path, child);
+  assert.notEqual(repair.branch, 'integrated-child');
+  assert.equal((await git(child, 'branch', '--show-current')).stdout.trim(), repair.branch);
+  assert.equal((await git(parent, 'rev-parse', 'integrated-child')).stdout.trim(), original);
+  assert.equal(await head(child), revision);
+  assert.equal(repair.baseSha, revision);
+  assert.equal((await git(parent, 'show', 'child:local')).stdout, 'keep');
+  await assert.rejects(prepare(input), /branch/);
+  const recovering={...input,recover:true,worker:{...input.worker,parentRepairPreparationRequired:true,parentRepairPending:true}};
+  assert.deepEqual(await prepare(recovering),repair);
+  await writeFile(path.join(child,'uncommitted'),'retain');
+  await assert.rejects(prepare(recovering),/clean/);
+  assert.equal(await readFile(path.join(child,'uncommitted'),'utf8'),'retain');
+});
 
 test("managed parent and task worktrees leave the operator checkout untouched", async () => {
   const { root, operatorCheckout } = await setupRepository();

@@ -18,6 +18,25 @@ After human acceptance, only a direct human `/pr` invocation authorises document
 
 `breakdown` uses the [shared model selection policy](references/model-selection.md) to recommend models and reasoning effort.
 
+### Runtime requirements before activation (not yet verified)
+
+- Apply the same policy at dispatch for both adapters. Verify availability, record actual selections and test same-provider fallback with independent sessions.
+
+- Report missing dependencies as soon as known during planning. At Crosby invocation, before launching any worker, verify required skills and resources in the selected execution environments. Name affected assignments and missing prerequisites. Never silently substitute or waive requirements; continue independent eligible work.
+- Crosby coordinates sessions and progress. Execution sessions perform the checks. Preserve all mandatory integrated checks in the single final `regression` assignment without duplicate orchestration-level testing, implementation write permissions or a commit. Verify parent contracts, label mapping and recovery before migration.
+- Pass revision-bound evidence, stable finding IDs and per-ID responses between sessions, not transcripts. Test the full repair round trip across restart. Retain sanitised evidence by revision and attempt on the relevant GitHub sub-issue, using permitted attachments or accessible protected links. Publish a consolidated parent report covering criteria, results, gaps and evidence links before human testing. Never expose sensitive data or assume a local path is accessible.
+- Keep verifiers report-only. An authorised publisher must deduplicate, check disclosure rules, create standalone GitHub triage issues and confirm their URLs. Retain failed requests for retry without blocking delivery.
+
+
+### Crosby publication controls (isolated implementation)
+
+The publisher reads `~/.pi/crosby/disclosure/<sha256>.json`, keyed by the SHA-256 of the normalised lower-case `https://github.com/owner/repo` URL. This is publisher-owned input, not a worker permission or a file in the implementation checkout. Fields: `repository` (that URL), `approved` (exact SHA-256 disclosure IDs), `links` (content SHA-256 → approved private GitHub blob URL). Missing or invalid policy withholds narrative and triage. Never approve a digest without inspecting its underlying material and applying the repository disclosure rules.
+
+- Child comments include structured results, receipt hashes and the narrative disclosure ID. The ID binds the projected detail to the repository and child. A change requires fresh clearance. Retain the original reports in the registry and gate-run directories.
+- Verifiers retain flat PNG files for executed scenarios. A permitted external evidence workflow must supply protected copies; Crosby does not commit evidence or upload files. Links must be in the same private repository at an immutable commit. The publisher checks access and matching bytes before including them. Missing required screenshot links prevent completion. Publisher access does not establish access for another account.
+- Triage is non-blocking. The registry records disclosure IDs and source revisions. Only cleared requests are eligible. Match normalised titles or Crosby markers across open and closed issues; inspect ambiguous writes before retrying. Reconciliation runs during build reporting, not via a background poller.
+- Pi model routing checks supported effort, image input for visual checks and authentication. Two durable retries apply to recognised transient pre-dispatch authentication failures per task/role/model/error. An uncertain launch is not a safe retry. No live provider quota probe or independent T3 transport is implied.
+
 ## Manifest
 
 - `manifest.json` — canonical inventory of shared skills, agents, and templates

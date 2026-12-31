@@ -470,8 +470,11 @@ export function markDashboardQualityStage(dashboard, event = {}) {
   return dashboard;
 }
 
+import { terminalSnapshot } from './snapshot.mjs';
+
 export function renderCrosbyDashboard(dashboard) {
   if (!dashboard) return [];
+  if (dashboard.snapshot) return terminalSnapshot(dashboard.snapshot);
   const total = dashboard.tasks.length;
   const done = dashboard.tasks.filter((task) => task.status === "done").length;
   const inProgress = dashboard.tasks.filter(

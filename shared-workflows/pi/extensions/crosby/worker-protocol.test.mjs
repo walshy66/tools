@@ -25,6 +25,15 @@ test("validates and normalizes an explicit completion report", () => {
   assert.equal(isWorkerCompletionReport(report), true);
 });
 
+test('retains structured Red/Green and per-finding evidence for the reported revision only', () => {
+  const report = { ...completion, tdd: [{ criterion: 'AC-01', test: 'rejects invalid input', command: 'node --test',
+    red: 'Expected denial, received success', green: 'Denial observed', revision: completion.changes.commit }],
+    responses: [{ id: 'R-01', correction: 'Validate input', verification: 'Added negative case' }] };
+  assert.deepEqual(validateWorkerReport(report), report);
+  assert.throws(() => validateWorkerReport({ ...report, tdd: [{ ...report.tdd[0], revision: 'stale' }] }), /revision/);
+  assert.throws(() => validateWorkerReport({ ...report, responses: [...report.responses, ...report.responses] }), /duplicate/);
+});
+
 test("requires completion evidence instead of using agent lifecycle state", () => {
   for (const report of [
     { ...completion, taskOutcome: "" },

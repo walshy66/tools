@@ -44,6 +44,10 @@ ensure_label "status:execute" "1d76db" "Active parent issue; automation may proc
 ensure_label "status:ready-to-build" "2da44e" "Runnable child issue"
 ensure_label "status:building" "fbca04" "Claimed/in progress"
 ensure_label "status:review" "d93f0b" "Needs human review or action"
+ensure_label "type:recommendation" "0e8a16" "Optional improvement for assessment"
+ensure_label "type:observation" "1d76db" "Unrelated observation for assessment"
+ensure_label "status:triage" "fbca04" "Awaiting assessment; not authorised for execution"
+ensure_label "status:test" "5319e7" "Integrated regression passed; awaiting human acceptance"
 
 ensure_label "mode:afk" "0052cc" "Automation may run this issue"
 ensure_label "mode:hitl" "b60205" "Human-in-the-loop issue"

@@ -43,13 +43,19 @@ function listItems(text) {
     .map(unquote);
 }
 
-function fileScope(taskText, taskId) {
+export function isRegression(guardrails) {
+  return /^- Use the `regression` skill to verify [^\r\n]+Verification only: do not modify the implementation, committed tests or acceptance criteria\.\s*$/m.test(guardrails);
+}
+
+function fileScope(taskText, taskId, verificationOnly) {
   const execution = section(taskText, "Crosby execution");
   const scopeStart = execution.match(/^\s*-\s*File scope:\s*$/im);
   if (!scopeStart) fail(`${taskId} is missing File scope.`);
   const after = execution.slice(scopeStart.index + scopeStart[0].length);
   const untilNext = after.split(/^\s*-\s*(?:Verification|Parallel):/im)[0];
   const paths = listItems(untilNext);
+  if (verificationOnly && paths.length) fail(`${taskId} regression cannot have writable paths.`);
+  if (verificationOnly) return [];
   if (!paths.length) fail(`${taskId} must declare at least one file-scope path.`);
   for (const pathname of paths) {
     if (/^(?:[A-Za-z]:[\\/]|[\\/]{1,2})|(?:^|[\\/])\.\.(?:[\\/]|$)|^(?:\.|\*)$/.test(pathname)) {
@@ -102,7 +108,9 @@ function parseTask(block, index) {
     executionMode,
     acceptanceCriteria,
     parallel,
-    fileScope: executionMode === "HITL" ? [] : fileScope(block, id),
+    locks: listItems(section(block, 'Crosby Locks')).filter(item => !/^none$/i.test(item)),
+    verificationOnly: executionMode === 'AFK' && isRegression(guardrails),
+    fileScope: executionMode === "HITL" ? [] : fileScope(block, id, isRegression(guardrails)),
     verification: executionMode === "HITL" ? [] : verification(block, id),
     instructions,
     guardrails,
@@ -128,6 +136,10 @@ export function parseBuildTaskList(markdown) {
   for (const task of tasks) {
     if (ids.has(task.id)) fail(`Duplicate task ID '${task.id}'.`);
     ids.add(task.id);
+  }
+  const regression = tasks.find(task => task.verificationOnly);
+  if (regression && tasks.some(task => task !== regression && (task.verificationOnly || !regression.dependencies.includes(task.id) || task.dependencies.includes(regression.id)))) {
+    fail('Exactly one final regression must depend on all other children.');
   }
   const parentText = source.split(/^##\s+task-\d+\s+—/m)[0].replace(/^## Parent /gm, "## ");
   const parentContract = reviewContract(parentText, [contractSection(parentText, "Acceptance Criteria")]);

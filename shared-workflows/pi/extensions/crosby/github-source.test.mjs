@@ -33,10 +33,17 @@ test("normalizes GitHub issues into the Crosby queue shape", () => {
   assert.deepEqual(issueLabels(issue), ["type:child", "status:ready-to-build", "mode:afk"]);
 });
 
+test('TEST is an open parent acceptance state, not review or closure', () => {
+  assert.equal(statusFromIssue({ state: 'OPEN', labels: ['status:test'] }), 'TEST');
+  const args = editLabelArguments('14', 'TEST');
+  assert.deepEqual(args.slice(0, 5), ['issue', 'edit', '14', '--add-label', 'status:test']);
+  assert.ok(args.includes('status:building'));
+});
+
 test("maps GitHub states and label transitions", () => {
   assert.equal(statusFromIssue({ state: "CLOSED", labels: [] }), "Done");
   assert.equal(statusFromIssue({ state: "OPEN", labels: ["status:building"] }), "Building");
-  assert.deepEqual(editLabelArguments("17", "Building"), ["issue", "edit", "17", "--add-label", "status:building", "--remove-label", "status:ready", "--remove-label", "status:execute", "--remove-label", "status:ready-to-build", "--remove-label", "status:review"]);
+  assert.deepEqual(editLabelArguments("17", "Building"), ["issue", "edit", "17", "--add-label", "status:building", "--remove-label", "status:ready", "--remove-label", "status:execute", "--remove-label", "status:ready-to-build", "--remove-label", "status:review", "--remove-label", "status:test"]);
   assert.deepEqual(editLabelArguments("17", "Done"), ["issue", "close", "17"]);
 });
 
